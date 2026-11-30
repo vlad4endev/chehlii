@@ -5,6 +5,8 @@ interface TgMainButton {
   setText(text: string): void
   show(): void
   hide(): void
+  showProgress(leaveActive?: boolean): void
+  hideProgress(): void
   onClick(cb: () => void): void
   offClick(cb: () => void): void
 }
@@ -23,8 +25,8 @@ interface TgUser {
 interface TgWebApp {
   ready(): void
   expand(): void
-  sendData(data: string): void
   openTelegramLink(url: string): void
+  close(): void
   setHeaderColor(color: string): void
   setBackgroundColor(color: string): void
   MainButton: TgMainButton
@@ -76,16 +78,17 @@ export function initTelegram(): void {
   }
 }
 
-// Передать выбор типа и модели в бот. В Telegram — sendData (бот ловит web_app_data);
-// вне Telegram (лендинг) — вернём false, вызывающий покажет экран-хэндофф в бот.
-export function sendOrder(
-  caseId: number,
-  caseType: 'standard' | 'custom',
-  model: string,
-): boolean {
+// Публичное имя Telegram-бота (для deep-link в чат бота). Переопределяется VITE_TG_BOT_USERNAME.
+export const TG_BOT_USERNAME = import.meta.env.VITE_TG_BOT_USERNAME ?? 'CasetopOrderManager_bot'
+
+// Вернуть клиента в чат бота с заказом (/start order_<id>) и закрыть мини-приложение.
+// Не sendData: Telegram принимает его только из мини-приложения, открытого кнопкой
+// клавиатуры, — из меню/ссылки он молча ничего не делает.
+export function openBotWithOrder(orderId: number): boolean {
   const w = realTelegram()
   if (!w) return false
-  w.sendData(JSON.stringify({ case_id: caseId, case_type: caseType, model }))
+  w.openTelegramLink(`https://t.me/${TG_BOT_USERNAME}?start=order_${orderId}`)
+  w.close()
   return true
 }
 

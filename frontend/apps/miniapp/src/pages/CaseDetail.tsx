@@ -6,7 +6,13 @@ import { CaseMockup } from '@ui/CaseMockup'
 import { HeartIcon } from '@ui/CatalogView'
 
 import { getMaxUser, isMax, maxBackButton, openBotWithOrder } from '../max'
-import { backButton, isTelegram, mainButton, sendOrder } from '../telegram'
+import {
+  backButton,
+  getTelegramUser,
+  isTelegram,
+  mainButton,
+  openBotWithOrder as openTelegramBotWithOrder,
+} from '../telegram'
 
 // Модели iPhone группируем по поколению («iPhone 15 Pro Max» → «iPhone 15»),
 // чтобы длинный список читался и не превращался в стену чипов.
@@ -56,32 +62,35 @@ export function CaseDetail({
   async function order() {
     if (!model || submitting) return
     setOrderError(null)
-    // Telegram: нативный sendData передаёт выбор боту и закрывает WebApp.
-    if (sendOrder(item.id, caseType, model)) return
-    // MAX: sendData нет — создаём заказ через backend и открываем бота deep-link'ом.
-    // При ошибке НЕ уходим в Telegram-хэндофф — иначе клиент «из Max» попадает в t.me.
-    if (isMax()) {
-      const user = getMaxUser()
+    const inTelegram = isTelegram()
+    // Telegram и MAX: заказ создаёт backend, затем deep-link `order_<id>` возвращает клиента
+    // в бота. При ошибке НЕ уходим в хэндофф — иначе клиент мессенджера попадает в t.me/браузер.
+    if (inTelegram || isMax()) {
+      const user = inTelegram ? getTelegramUser() : getMaxUser()
       if (!user) {
-        setOrderError('Не удалось определить профиль MAX. Закройте и откройте каталог снова.')
+        setOrderError('Не удалось определить ваш профиль. Закройте и откройте каталог снова.')
         return
       }
       setSubmitting(true)
       try {
-        const client = await upsertClient('max', String(user.id), user.username ?? user.firstName)
+        const client = await upsertClient(
+          inTelegram ? 'tg' : 'max',
+          String(user.id),
+          user.username ?? user.firstName,
+        )
         const ord = await createOrder(client.id, item.id, caseType, model)
-        openBotWithOrder(ord.id)
-        return
+        if (inTelegram) openTelegramBotWithOrder(ord.id)
+        else openBotWithOrder(ord.id)
       } catch (e) {
         setOrderError(
           e instanceof OrderUnavailableError
             ? e.message
             : 'Не удалось создать заказ. Проверьте связь и нажмите ещё раз.',
         )
-        return
       } finally {
         setSubmitting(false)
       }
+      return
     }
     // Лендинг/браузер: экран-хэндофф со ссылкой в бот.
     onOrdered(model)
@@ -133,6 +142,14 @@ export function CaseDetail({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, model])
+
+  // Пока заказ создаётся — крутилка на нативной кнопке (защита от двойного нажатия).
+  useEffect(() => {
+    const mb = mainButton()
+    if (!mb) return
+    if (submitting) mb.showProgress(true)
+    else mb.hideProgress()
+  }, [submitting])
 
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={item.name}>
@@ -236,10 +253,10 @@ export function CaseDetail({
               {submitting ? 'Оформляем…' : model ? 'Выбрать для заказа' : 'Выберите модель'}
             </button>
           </div>
-          {orderError && <p className="sheet__hint" role="alert">{orderError}</p>}
           {!orderError && <p className="sheet__hint">Оформление заказа продолжится в боте</p>}
         </>
       )}
+      {orderError && <p className="sheet__hint" role="alert">{orderError}</p>}
     </div>
   )
 }
