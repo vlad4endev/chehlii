@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import re
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
@@ -173,6 +174,9 @@ async def _send_start_media(msg: Message, code: str, greeting: str) -> None:
     await msg.answer(greeting, reply_markup=main_menu_kb())
 
 
+_PAYLOAD_ORDER_RE = re.compile(r"order[_-](\d+)")
+
+
 @router.message(CommandStart())
 async def on_start(msg: Message, state: FSMContext) -> None:
     # Контакт на входе НЕ просим — чтобы не отпугивать. Пользователь свободно
@@ -184,6 +188,9 @@ async def on_start(msg: Message, state: FSMContext) -> None:
         await _resume_after_pay(msg, pay_id)
         return
     client = await _client(msg)
+    if (m := _PAYLOAD_ORDER_RE.search(args)) is not None:
+        await _show_order_from_miniapp(msg, state, client, int(m.group(1)))
+        return
     code = "welcome_back" if client.get("phone") else "msg_001"
     greeting = (
         texts.get("welcome_back", discount=int(client.get("total_discount", 0)))
@@ -205,6 +212,20 @@ async def _apply_phone(
         CHANNEL, str(u.id), nickname=(u.username or u.full_name), phone=phone
     )
     data = await state.get_data()
+    if data.get("pending_order_id") is not None:
+        try:
+            order = await backend.get_order(int(data["pending_order_id"]))
+        except Exception:  # noqa: BLE001
+            order = None
+        if order:
+            await _confirm_order(msg, state, client["id"], order)
+        else:
+            await state.clear()
+            await msg.answer(
+                "Не нашли заказ. Откройте каталог и выберите чехол снова.",
+                reply_markup=main_menu_kb(),
+            )
+        return
     if data.get("pending_case_id") is not None:
         await _begin_order(
             msg,
@@ -257,13 +278,32 @@ async def on_contact(msg: Message, state: FSMContext) -> None:
 async def _begin_order(
     msg: Message, state: FSMContext, client_id: int, case_id: int, case_type: str, model: str
 ) -> None:
-    """Создать заказ и показать подтверждение. Предыдущий незавершённый сценарий
+    """Создать заказ из выбора в мини-приложении и показать подтверждение."""
+    try:
+        order = await backend.create_order(client_id, case_id, case_type, model)
+    except OutOfStock as e:
+        # Нет заготовки — заказ не заводим; выбор из мини-приложения сбрасываем.
+        await state.update_data(pending_case_id=None, pending_case_type=None, pending_model=None)
+        await msg.answer(e.message, reply_markup=main_menu_kb())
+        return
+    await _confirm_order(msg, state, client_id, order)
+
+
+async def _confirm_order(
+    msg: Message, state: FSMContext, client_id: int, order: dict
+) -> None:
+    """Показать подтверждение готового заказа. Предыдущий незавершённый сценарий
     сохраняем в paused_orders — клиент может вести несколько заказов параллельно."""
     data = await state.get_data()
     paused = list(data.get("paused_orders") or [])
     prev_id = data.get("order_id")
     prev_state = await state.get_state()
-    if prev_id and prev_state and prev_state != OrderFlow.consulting.state:
+    if (
+        prev_id
+        and prev_state
+        and prev_state != OrderFlow.consulting.state
+        and int(prev_id) != int(order["id"])
+    ):
         paused.append(
             {
                 "order_id": prev_id,
@@ -273,13 +313,6 @@ async def _begin_order(
                 "materials_files": data.get("materials_files"),
             }
         )
-    try:
-        order = await backend.create_order(client_id, case_id, case_type, model)
-    except OutOfStock as e:
-        # Нет заготовки — заказ не заводим; выбор из мини-приложения сбрасываем.
-        await state.update_data(pending_case_id=None, pending_case_type=None, pending_model=None)
-        await msg.answer(e.message, reply_markup=main_menu_kb())
-        return
     await state.set_state(OrderFlow.confirming)
     await state.update_data(
         order_id=order["id"],
@@ -291,6 +324,7 @@ async def _begin_order(
         pending_case_id=None,
         pending_case_type=None,
         pending_model=None,
+        pending_order_id=None,
     )
     await msg.answer(
         f"{_order_prefix(order['id'])}"
@@ -308,6 +342,41 @@ async def _begin_order(
             "Предыдущий заказ на паузе. Чтобы вернуться к нему — нажмите кнопку:",
             reply_markup=pick_order_kb(_parallel_order_ids(await state.get_data())),
         )
+
+
+async def _ask_contact_for_order(
+    msg: Message, state: FSMContext, client_id: int, order_id: int
+) -> None:
+    """Контакт просим на моменте заказа: запоминаем заказ, покажем после телефона."""
+    await state.set_state(OrderFlow.waiting_contact)
+    await state.update_data(pending_order_id=order_id)
+    await msg.answer(
+        "Отличный выбор! 🎉\n\n"
+        + texts.get("msg_002")
+        + "\n\nИли отправьте номер в формате +7XXXXXXXXXX.",
+        reply_markup=contact_kb(),
+    )
+    await backend.mark_journey(client_id, "msg_002")
+
+
+async def _show_order_from_miniapp(
+    msg: Message, state: FSMContext, client: dict, order_id: int
+) -> None:
+    """Возврат из мини-приложения: заказ уже создан backend'ом, бот подхватывает его по id."""
+    try:
+        order = await backend.get_order(order_id)
+    except Exception:  # noqa: BLE001
+        order = None
+    if not order:
+        await msg.answer(
+            "Не нашли заказ. Откройте каталог и выберите чехол снова.",
+            reply_markup=main_menu_kb(),
+        )
+        return
+    if not client.get("phone"):
+        await _ask_contact_for_order(msg, state, client["id"], order_id)
+        return
+    await _confirm_order(msg, state, client["id"], order)
 
 
 @router.message(F.web_app_data)
