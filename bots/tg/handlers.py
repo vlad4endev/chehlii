@@ -136,7 +136,10 @@ async def _resume_after_pay(msg: Message, payment_id: int) -> None:
         logging.warning("tg: не удалось сверить оплату %s", payment_id, exc_info=True)
         res = None
     if res and res.get("status") == "paid":
-        await msg.answer("Оплата получена ✅ Продолжаем в следующем сообщении.")
+        await msg.answer(
+            "Оплата получена ✅ Продолжаем в следующем сообщении.",
+            reply_markup=main_menu_kb(),
+        )
         return
     await msg.answer(
         "Платёж ещё подтверждаем. Если деньги уже списались, подождите минуту "

@@ -104,3 +104,14 @@ async def test_start_with_missing_order_says_so(
     await handlers.on_start(msg, state)
     assert "Не нашли заказ" in msg.answer.await_args.args[0]
     assert state.current is None
+
+
+async def test_payment_return_restores_catalog_button(
+    monkeypatch: pytest.MonkeyPatch, backend_mock: SimpleNamespace
+) -> None:
+    """После оплаты клавиатура с «Каталог» (WebApp) должна вернуться — иначе клиент
+    открывает мини-приложение не с кнопки клавиатуры."""
+    backend_mock.sync_payment = AsyncMock(return_value={"status": "paid"})
+    msg = _msg("/start pay_9")
+    await handlers._resume_after_pay(msg, 9)
+    assert msg.answer.await_args.kwargs["reply_markup"] is not None
