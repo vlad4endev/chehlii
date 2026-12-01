@@ -19,6 +19,10 @@ import {
 const GENERATION_RE = /^(iPhone\s+(?:\d+|SE|XS|XR|X))\b/i
 const OTHER_GENERATION = 'Другие модели'
 
+// Подписи главной кнопки: без модели она ведёт к выбору (а не выглядит «мёртвой»), с моделью оформляет.
+const CTA_PICK = 'Выбрать модель iPhone'
+const CTA_ORDER = 'Выбрать для заказа'
+
 export function groupByGeneration<T extends { model_name: string }>(models: T[]) {
   const groups = new Map<string, T[]>()
   for (const m of models) {
@@ -51,6 +55,9 @@ export function CaseDetail({
   const [model, setModel] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const pickerRef = useRef<HTMLDivElement>(null)
+  const modelsRef = useRef<HTMLDivElement>(null)
+  // Короткая подсветка выбора модели, когда нажали «Выбрать модель iPhone» (и список уже открыт).
+  const [attention, setAttention] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   // Фото под выбранную модель → фолбэк на обложку типа. Мокап рисуется, если фото нет.
@@ -99,9 +106,26 @@ export function CaseDetail({
   // Кнопка заказа без выбранной модели не «мёртвая»: открывает список моделей и подводит к нему —
   // иначе на невысоких экранах (MAX, телефоны) выбор остаётся ниже видимой области.
   function onActionClick() {
-    if (model) order()
-    else setPickerOpen(true)
+    if (model) {
+      order()
+      return
+    }
+    setPickerOpen(true)
+    setAttention(true)
+    // Блок выбора — в начало видимой области: и кнопка выбора, и список над нижней панелью.
+    scrollToModels()
   }
+
+  function scrollToModels() {
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    modelsRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+  }
+
+  useEffect(() => {
+    if (!attention) return
+    const t = window.setTimeout(() => setAttention(false), 1400)
+    return () => window.clearTimeout(t)
+  }, [attention])
 
   // При раскрытии подводим список в зону видимости — иначе он прячется под нижней панелью.
   useEffect(() => {
@@ -139,7 +163,7 @@ export function CaseDetail({
     const mb = mainButton()
     if (!mb) return
     const handler = () => onActionClick()
-    mb.setText(model ? 'Выбрать для заказа' : 'Выберите модель')
+    mb.setText(model ? CTA_ORDER : CTA_PICK)
     mb.show()
     mb.onClick(handler)
     return () => {
@@ -191,13 +215,11 @@ export function CaseDetail({
         <h1 className="detail__name">{item.name}</h1>
         <div className="price detail__price">{MIN_PRICE_LABEL}</div>
 
-        {item.description && <p className="detail__desc">{item.description}</p>}
-
-        <div className="detail__models">
+        <div className="detail__models" ref={modelsRef}>
           <div className="meta detail__label">Модель iPhone</div>
           <button
             type="button"
-            className={`picker__trigger${model ? ' picker__trigger--set' : ''}`}
+            className={`picker__trigger${model ? ' picker__trigger--set' : ''}${attention ? ' picker__trigger--attn' : ''}`}
             aria-expanded={pickerOpen}
             aria-controls="model-picker"
             onClick={() => setPickerOpen((v) => !v)}
@@ -240,6 +262,8 @@ export function CaseDetail({
             </div>
           )}
         </div>
+
+        {item.description && <p className="detail__desc">{item.description}</p>}
       </div>
 
       {/* В Telegram заказ оформляет нативная кнопка снизу — внутреннюю не дублируем.
@@ -256,10 +280,19 @@ export function CaseDetail({
               <HeartIcon filled={isFavorite} />
             </button>
             <button className="btn btn--primary" onClick={onActionClick} disabled={submitting}>
-              {submitting ? 'Оформляем…' : model ? 'Выбрать для заказа' : 'Выберите модель'}
+              {submitting ? 'Оформляем…' : model ? CTA_ORDER : CTA_PICK}
+              {!submitting && !model && (
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
             </button>
           </div>
-          {!orderError && <p className="sheet__hint">Оформление заказа продолжится в боте</p>}
+          {!orderError && (
+            <p className="sheet__hint">
+              {model ? 'Оформление заказа продолжится в боте' : 'Сначала выберите свою модель iPhone — проверим наличие'}
+            </p>
+          )}
         </>
       )}
       {orderError && <p className="sheet__hint" role="alert">{orderError}</p>}

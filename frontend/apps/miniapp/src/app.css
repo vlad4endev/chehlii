@@ -294,6 +294,17 @@
 .btn--icon[aria-pressed='true'] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); }
 .btn:disabled { color: var(--ink-faint); border-color: var(--line); background: transparent; cursor: default; }
 
+/* Главная кнопка экрана чехла — залитая: выглядит рабочей и до выбора модели (ведёт к выбору). */
+.sheet__actions .btn--primary { background: var(--cta); border-color: var(--cta); color: var(--on-cta); }
+.sheet__actions .btn--primary:active { background: var(--accent-press); border-color: var(--accent-press); color: var(--on-cta); }
+.sheet__actions .btn--primary:disabled { opacity: 0.6; }
+/* Подсказка «выберите модель»: рамка выбора коротко подсвечивается */
+@keyframes picker-attn { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 35% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); } }
+.picker__trigger--attn { border-color: var(--accent); animation: picker-attn 1.2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .picker__trigger--attn { animation: none; } }
+.detail__models { margin: 16px 0 4px; scroll-margin-top: 8px; }
+.picker__list { scroll-margin-bottom: 12px; }
+
 /* ── Экран-хэндофф (после «Выбрать для заказа») ────── */
 .handoff { display: flex; flex-direction: column; padding: 24px var(--pad) 8px; }
 .handoff__mark {
