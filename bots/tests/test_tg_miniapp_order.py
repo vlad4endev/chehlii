@@ -115,3 +115,13 @@ async def test_payment_return_restores_catalog_button(
     msg = _msg("/start pay_9")
     await handlers._resume_after_pay(msg, 9)
     assert msg.answer.await_args.kwargs["reply_markup"] is not None
+
+
+def test_catalog_button_url_carries_cache_buster(monkeypatch: pytest.MonkeyPatch) -> None:
+    from bots.tg import keyboards
+
+    monkeypatch.setattr(keyboards.settings, "webapp_url", "https://example.ru")
+    kb = keyboards.main_menu_kb()
+    url = kb.keyboard[0][0].web_app.url
+    assert url == f"https://example.ru?v={keyboards.WEBAPP_CACHE_BUSTER}"
+    assert keyboards.webapp_launch_url("https://x.ru/?a=1").endswith(f"&v={keyboards.WEBAPP_CACHE_BUSTER}")

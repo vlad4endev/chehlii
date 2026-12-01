@@ -20,16 +20,28 @@ BRAND_DIR = Path(__file__).resolve().parent / "static" / "brand"
 FAVICON_SVG = "/favicon.svg"
 
 
+# Хэшированные бандлы Vite (assets/*) неизменны — кэшируем надолго. Всё остальное, и главное
+# index.html, клиент обязан перепроверять: без Cache-Control WebView Telegram кэширует
+# страницу эвристически, и вернувшиеся клиенты неделями сидят на старой сборке мини-аппа.
+_IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
+_REVALIDATE_CACHE = "no-cache"
+
+
 class SPAStaticFiles(StaticFiles):
-    """StaticFiles с SPA-fallback: на 404 отдаёт index.html (для client-side роутинга)."""
+    """StaticFiles с SPA-fallback (на 404 отдаёт index.html) и явной политикой кэша."""
 
     async def get_response(self, path: str, scope):  # type: ignore[override]
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         except StarletteHTTPException as exc:
-            if exc.status_code == 404:
-                return await super().get_response("index.html", scope)
-            raise
+            if exc.status_code != 404:
+                raise
+            response = await super().get_response("index.html", scope)
+            path = "index.html"
+        if response.status_code in (200, 304):
+            immutable = path.startswith("assets/")
+            response.headers["Cache-Control"] = _IMMUTABLE_CACHE if immutable else _REVALIDATE_CACHE
+        return response
 
 
 if settings.sentry_dsn:
