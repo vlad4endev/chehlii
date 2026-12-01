@@ -43,6 +43,13 @@ CB_MAT_EDIT_DESC = "materials:edit_desc"
 
 
 def _help_row():
+    """Кнопка «Позвать человека».
+
+    В MAX нет постоянной клавиатуры (как в Telegram), поэтому кнопку приходится класть в само
+    сообщение. Чтобы не захламлять каждый шаг, она есть только там, где клиент реально может
+    застрять: главное меню, запрос телефона, выбор пункта выдачи и оплата. На экранах
+    подтверждения и простых шагах её нет; позвать человека там можно командой /human.
+    """
     return CallbackButton(text=BTN_HELP, payload=CB_HELP)
 
 
@@ -94,21 +101,18 @@ def confirm_kb():
         CallbackButton(text="✅ Подтвердить", payload=CB_CONFIRM),
         CallbackButton(text="↩️ Назад", payload=CB_CANCEL),
     )
-    b.row(_help_row())
     return b.as_markup()
 
 
 def materials_files_done_kb():
     b = InlineKeyboardBuilder()
     b.row(CallbackButton(text="✅ Готово, дальше", payload=CB_MAT_FILES_DONE))
-    b.row(_help_row())
     return b.as_markup()
 
 
 def materials_skip_desc_kb():
     b = InlineKeyboardBuilder()
     b.row(CallbackButton(text="Без описания", payload=CB_MAT_SKIP_DESC))
-    b.row(_help_row())
     return b.as_markup()
 
 
@@ -119,10 +123,7 @@ def materials_confirm_kb():
         CallbackButton(text="🖼 Изменить фото", payload=CB_MAT_EDIT_FILES),
         CallbackButton(text="✏️ Изменить описание", payload=CB_MAT_EDIT_DESC),
     )
-    b.row(
-        CallbackButton(text="🔄 Прислать заново", payload=CB_MAT_REDO),
-        _help_row(),
-    )
+    b.row(CallbackButton(text="🔄 Прислать заново", payload=CB_MAT_REDO))
     return b.as_markup()
 
 
@@ -149,7 +150,6 @@ def mockup_kb(order_id: int):
         CallbackButton(text="✅ Подтвердить", payload=f"mockup:approve:{order_id}"),
         CallbackButton(text="🔄 Переделать", payload=f"mockup:redo:{order_id}"),
     )
-    b.row(_help_row())
     return b.as_markup()
 
 
@@ -159,7 +159,6 @@ def delivery_service_kb(order_id: int, services: list):
     for s in services:
         if s in labels:
             b.row(CallbackButton(text=labels[s], payload=f"dlv:svc:{order_id}:{s}"))
-    b.row(_help_row())
     return b.as_markup()
 
 
@@ -172,7 +171,6 @@ def delivery_mode_kb(order_id: int, service: str | None = None):
             CallbackButton(text="📦 Пункт выдачи", payload=f"dlv:pvz:{order_id}"),
             CallbackButton(text="🚚 Курьер до двери", payload=f"dlv:door:{order_id}"),
         )
-    b.row(_help_row())
     return b.as_markup()
 
 
@@ -195,7 +193,6 @@ def delivery_points_kb(order_id: int, points: list, service: str | None = None):
 def delivery_start_kb(order_id: int):
     b = InlineKeyboardBuilder()
     b.row(CallbackButton(text="📦 Оформить доставку", payload=f"dlv:go:{order_id}"))
-    b.row(_help_row())
     return b.as_markup()
 
 
@@ -203,5 +200,4 @@ def delivery_orders_kb(orders: list):
     b = InlineKeyboardBuilder()
     for o in orders[:5]:
         b.row(CallbackButton(text=f"#{o['id']} оформить доставку", payload=f"dlv:go:{o['id']}"))
-    b.row(_help_row())
     return b.as_markup()
