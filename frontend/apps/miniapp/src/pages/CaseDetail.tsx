@@ -12,6 +12,7 @@ import {
   isTelegram,
   mainButton,
   openBotWithOrder as openTelegramBotWithOrder,
+  sendOrder,
 } from '../telegram'
 
 // Модели iPhone группируем по поколению («iPhone 15 Pro Max» → «iPhone 15»),
@@ -24,6 +25,7 @@ const OTHER_GENERATION = 'Другие модели'
 const CTA_ORDER = 'Выбрать для заказа'
 const HINT_NEED_MODEL = 'Сначала выберите модель iPhone выше'
 const HINT_BOT = 'Оформление заказа продолжится в боте'
+const SEND_FAILED = 'Не удалось передать выбор боту. Откройте каталог кнопкой «Каталог чехлов» в чате с ботом и попробуйте снова.'
 
 export function groupByGeneration<T extends { model_name: string }>(models: T[]) {
   const groups = new Map<string, T[]>()
@@ -80,6 +82,13 @@ export function CaseDetail({
     if (inTelegram || isMax()) {
       const user = inTelegram ? getTelegramUser() : getMaxUser()
       if (!user) {
+        if (inTelegram) {
+          // Каталог открыт кнопкой клавиатуры: профиля нет, но работает sendData — бот создаст
+          // заказ сам, Telegram закроет окно. Если окно не закрылось, значит выбор не принят.
+          sendOrder(item.id, caseType, model)
+          window.setTimeout(() => setOrderError(SEND_FAILED), 2000)
+          return
+        }
         setOrderError('Не удалось определить ваш профиль. Закройте и откройте каталог снова.')
         return
       }

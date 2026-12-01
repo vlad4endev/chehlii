@@ -26,6 +26,7 @@ interface TgWebApp {
   ready(): void
   expand(): void
   openTelegramLink(url: string): void
+  sendData(data: string): void
   close(): void
   setHeaderColor(color: string): void
   setBackgroundColor(color: string): void
@@ -89,6 +90,18 @@ export function openBotWithOrder(orderId: number): boolean {
   if (!w) return false
   w.openTelegramLink(`https://t.me/${TG_BOT_USERNAME}?start=order_${orderId}`)
   w.close()
+  return true
+}
+
+// Запасной путь для мини-приложения, открытого КНОПКОЙ КЛАВИАТУРЫ бота («Каталог»). Telegram не
+// передаёт в таком запуске данные пользователя (initDataUnsafe.user пуст), поэтому заказ через
+// backend создать нельзя, зато только здесь работает sendData: выбор уходит боту (web_app_data),
+// бот создаёт заказ сам, а Telegram закрывает окно. Из меню/ссылки sendData молча не работает,
+// но там профиль есть, и используется путь через backend (openBotWithOrder).
+export function sendOrder(caseId: number, caseType: 'standard' | 'custom', model: string): boolean {
+  const w = realTelegram()
+  if (!w) return false
+  w.sendData(JSON.stringify({ case_id: caseId, case_type: caseType, model }))
   return true
 }
 
