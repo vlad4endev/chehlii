@@ -22,6 +22,7 @@ interface MaxWebApp {
   expand?(): void
   openLink?(url: string): void
   openMaxLink?(url: string): void
+  close?(): void
   BackButton?: MaxBackButton
 }
 
@@ -74,6 +75,20 @@ export function openMaxLink(url: string): void {
 // (GET /orders/{id}) и покажет подтверждение.
 export function openBotWithOrder(orderId: number): void {
   openMaxLink(`https://max.ru/${MAX_BOT_USERNAME}?start=order_${orderId}`)
+  closeMax()
+}
+
+// Закрыть мини-приложение, как в Telegram, — клиент остаётся в чате бота. Небольшая пауза даёт
+// клиенту MAX принять команду открытия ссылки раньше, чем окно закроется. Если у версии клиента
+// нет close(), ничего не ломаем: экран заказа покажет кнопку «Открыть чат с ботом».
+export function closeMax(): void {
+  window.setTimeout(() => {
+    try {
+      realMax()?.close?.()
+    } catch {
+      /* клиент не поддерживает закрытие — не критично */
+    }
+  }, 300)
 }
 
 export function maxBackButton(): MaxBackButton | undefined {

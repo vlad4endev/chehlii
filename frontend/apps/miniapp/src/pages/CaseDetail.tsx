@@ -61,6 +61,9 @@ export function CaseDetail({
   // Короткая подсветка выбора модели, когда нажали кнопку заказа, а модель ещё не выбрана.
   const [attention, setAttention] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  // Заказ создан: если мини-приложение не закрылось само (бывает в MAX), показываем понятный итог
+  // и кнопку, чтобы клиент не смотрел на тот же экран и не думал, что ничего не произошло.
+  const [createdOrderId, setCreatedOrderId] = useState<number | null>(null)
 
   // Фото под выбранную модель → фолбэк на обложку типа. Мокап рисуется, если фото нет.
   const selected = available.find((m) => m.model_name === model)
@@ -88,8 +91,8 @@ export function CaseDetail({
           user.username ?? user.firstName,
         )
         const ord = await createOrder(client.id, item.id, caseType, model)
-        if (inTelegram) openTelegramBotWithOrder(ord.id)
-        else openBotWithOrder(ord.id)
+        setCreatedOrderId(ord.id)
+        openChat(ord.id)
       } catch (e) {
         setOrderError(
           e instanceof OrderUnavailableError
@@ -105,9 +108,18 @@ export function CaseDetail({
     onOrdered(model)
   }
 
+  function openChat(orderId: number) {
+    if (isTelegram()) openTelegramBotWithOrder(orderId)
+    else openBotWithOrder(orderId)
+  }
+
   // Без выбранной модели кнопка не молчит: подводит к выбору и подсвечивает его. Сам выбор —
   // единственный, в списке выше, чтобы не было двух способов сделать одно и то же.
   function onActionClick() {
+    if (createdOrderId !== null) {
+      openChat(createdOrderId)
+      return
+    }
     if (model) {
       order()
       return
@@ -163,7 +175,7 @@ export function CaseDetail({
     const mb = mainButton()
     if (!mb) return
     const handler = () => onActionClick()
-    mb.setText(CTA_ORDER)
+    mb.setText(createdOrderId !== null ? 'Открыть чат с ботом' : CTA_ORDER)
     mb.show()
     mb.onClick(handler)
     return () => {
@@ -171,7 +183,7 @@ export function CaseDetail({
       mb.hide()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.id, model])
+  }, [item.id, model, createdOrderId])
 
   // Пока заказ создаётся — крутилка на нативной кнопке (защита от двойного нажатия).
   useEffect(() => {
@@ -244,6 +256,7 @@ export function CaseDetail({
                           className={`chip chip--select${model === m.model_name ? ' chip--on' : ''}${out ? ' chip--out' : ''}`}
                           onClick={() => {
                             if (out) return
+                            if (m.model_name !== model) setCreatedOrderId(null)
                             setModel(m.model_name)
                             setPickerOpen(false)
                           }}
@@ -280,18 +293,22 @@ export function CaseDetail({
               <HeartIcon filled={isFavorite} />
             </button>
             <button
-              className={`btn btn--primary${model ? '' : ' btn--await'}`}
+              className={`btn btn--primary${model || createdOrderId !== null ? '' : ' btn--await'}`}
               onClick={onActionClick}
               disabled={submitting}
-              aria-disabled={!model}
+              aria-disabled={!model && createdOrderId === null}
               aria-describedby="order-hint"
             >
-              {submitting ? 'Оформляем…' : CTA_ORDER}
+              {submitting ? 'Оформляем…' : createdOrderId !== null ? 'Открыть чат с ботом' : CTA_ORDER}
             </button>
           </div>
           {!orderError && (
             <p id="order-hint" className="sheet__hint">
-              {model ? HINT_BOT : HINT_NEED_MODEL}
+              {createdOrderId !== null
+                ? `Заказ №${createdOrderId} создан. Если чат не открылся сам, нажмите кнопку`
+                : model
+                  ? HINT_BOT
+                  : HINT_NEED_MODEL}
             </p>
           )}
         </>
