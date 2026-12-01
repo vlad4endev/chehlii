@@ -19,9 +19,11 @@ import {
 const GENERATION_RE = /^(iPhone\s+(?:\d+|SE|XS|XR|X))\b/i
 const OTHER_GENERATION = 'Другие модели'
 
-// Подписи главной кнопки: без модели она ведёт к выбору (а не выглядит «мёртвой»), с моделью оформляет.
-const CTA_PICK = 'Выбрать модель iPhone'
+// Модель выбирается только в списке выше; нижняя кнопка отвечает за оформление и всегда называется
+// одинаково. Пока модели нет, она приглушена, а по нажатию показывает, что нужно сделать.
 const CTA_ORDER = 'Выбрать для заказа'
+const HINT_NEED_MODEL = 'Сначала выберите модель iPhone выше'
+const HINT_BOT = 'Оформление заказа продолжится в боте'
 
 export function groupByGeneration<T extends { model_name: string }>(models: T[]) {
   const groups = new Map<string, T[]>()
@@ -56,7 +58,7 @@ export function CaseDetail({
   const [pickerOpen, setPickerOpen] = useState(false)
   const pickerRef = useRef<HTMLDivElement>(null)
   const modelsRef = useRef<HTMLDivElement>(null)
-  // Короткая подсветка выбора модели, когда нажали «Выбрать модель iPhone» (и список уже открыт).
+  // Короткая подсветка выбора модели, когда нажали кнопку заказа, а модель ещё не выбрана.
   const [attention, setAttention] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
@@ -103,16 +105,14 @@ export function CaseDetail({
     onOrdered(model)
   }
 
-  // Кнопка заказа без выбранной модели не «мёртвая»: открывает список моделей и подводит к нему —
-  // иначе на невысоких экранах (MAX, телефоны) выбор остаётся ниже видимой области.
+  // Без выбранной модели кнопка не молчит: подводит к выбору и подсвечивает его. Сам выбор —
+  // единственный, в списке выше, чтобы не было двух способов сделать одно и то же.
   function onActionClick() {
     if (model) {
       order()
       return
     }
-    setPickerOpen(true)
     setAttention(true)
-    // Блок выбора — в начало видимой области: и кнопка выбора, и список над нижней панелью.
     scrollToModels()
   }
 
@@ -163,7 +163,7 @@ export function CaseDetail({
     const mb = mainButton()
     if (!mb) return
     const handler = () => onActionClick()
-    mb.setText(model ? CTA_ORDER : CTA_PICK)
+    mb.setText(CTA_ORDER)
     mb.show()
     mb.onClick(handler)
     return () => {
@@ -279,18 +279,19 @@ export function CaseDetail({
             >
               <HeartIcon filled={isFavorite} />
             </button>
-            <button className="btn btn--primary" onClick={onActionClick} disabled={submitting}>
-              {submitting ? 'Оформляем…' : model ? CTA_ORDER : CTA_PICK}
-              {!submitting && !model && (
-                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
+            <button
+              className={`btn btn--primary${model ? '' : ' btn--await'}`}
+              onClick={onActionClick}
+              disabled={submitting}
+              aria-disabled={!model}
+              aria-describedby="order-hint"
+            >
+              {submitting ? 'Оформляем…' : CTA_ORDER}
             </button>
           </div>
           {!orderError && (
-            <p className="sheet__hint">
-              {model ? 'Оформление заказа продолжится в боте' : 'Сначала выберите свою модель iPhone — проверим наличие'}
+            <p id="order-hint" className="sheet__hint">
+              {model ? HINT_BOT : HINT_NEED_MODEL}
             </p>
           )}
         </>
