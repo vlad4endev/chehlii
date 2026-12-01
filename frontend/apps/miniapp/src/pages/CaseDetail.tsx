@@ -96,6 +96,13 @@ export function CaseDetail({
     onOrdered(model)
   }
 
+  // Кнопка заказа без выбранной модели не «мёртвая»: открывает список моделей и подводит к нему —
+  // иначе на невысоких экранах (MAX, телефоны) выбор остаётся ниже видимой области.
+  function onActionClick() {
+    if (model) order()
+    else setPickerOpen(true)
+  }
+
   // При раскрытии подводим список в зону видимости — иначе он прячется под нижней панелью.
   useEffect(() => {
     if (!pickerOpen) return
@@ -127,14 +134,13 @@ export function CaseDetail({
     }
   }, [onClose])
 
-  // Нативная кнопка Telegram: показываем только когда модель выбрана.
+  // Нативная кнопка Telegram: без модели ведёт к выбору модели, с моделью — оформляет заказ.
   useEffect(() => {
     const mb = mainButton()
     if (!mb) return
-    const handler = () => order()
-    mb.setText('Выбрать для заказа')
-    if (model) mb.show()
-    else mb.hide()
+    const handler = () => onActionClick()
+    mb.setText(model ? 'Выбрать для заказа' : 'Выберите модель')
+    mb.show()
     mb.onClick(handler)
     return () => {
       mb.offClick(handler)
@@ -249,7 +255,7 @@ export function CaseDetail({
             >
               <HeartIcon filled={isFavorite} />
             </button>
-            <button className="btn btn--primary" onClick={order} disabled={!model || submitting}>
+            <button className="btn btn--primary" onClick={onActionClick} disabled={submitting}>
               {submitting ? 'Оформляем…' : model ? 'Выбрать для заказа' : 'Выберите модель'}
             </button>
           </div>
