@@ -226,7 +226,7 @@
 }
 .iconbtn--on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); }
 .sheet__scroll { flex: 1; overflow-y: auto; padding: 0 var(--pad) 20px; }
-.detail__media { max-width: 300px; margin: 4px auto 22px; }
+.detail__media { max-width: min(300px, 26vh); margin: 4px auto 18px; }
 .detail__name {
   font-family: var(--font-body);
   font-weight: 600;

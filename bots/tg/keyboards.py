@@ -38,11 +38,20 @@ def contact_kb(*, manual: bool = True) -> ReplyKeyboardMarkup:
     )
 
 
+# Версия мини-приложения в URL кнопки «Каталог»: новый URL обходит копию, которую WebView
+# Telegram закэшировал у вернувшихся клиентов. Меняйте при выкладке, ломающей совместимость.
+WEBAPP_CACHE_BUSTER = "2"
+
+
+def webapp_launch_url(base: str) -> str:
+    return f"{base}{'&' if '?' in base else '?'}v={WEBAPP_CACHE_BUSTER}"
+
+
 def main_menu_kb() -> ReplyKeyboardMarkup:
     # Каталог — WebApp-кнопка (только по HTTPS). Иначе обычная кнопка + пояснение.
     https = settings.webapp_url and settings.webapp_url.startswith("https://")
     catalog_btn = (
-        KeyboardButton(text=BTN_CATALOG, web_app=WebAppInfo(url=settings.webapp_url))
+        KeyboardButton(text=BTN_CATALOG, web_app=WebAppInfo(url=webapp_launch_url(settings.webapp_url)))
         if https
         else KeyboardButton(text=BTN_CATALOG)
     )
