@@ -21,6 +21,7 @@ BTN_DISCOUNT = "🎁 Моя скидочная программа"
 BTN_PAYMENTS = "💳 Мои оплаты"
 BTN_DELIVERIES = "📦 Мои доставки"
 BTN_HELP = "🙋 Позвать человека"
+BTN_MENU = "☰ Меню"
 CB_HUMAN = "menu:human"  # alias; CB_HELP остаётся для совместимости
 
 # Payload'ы callback-кнопок (по ним же ловим нажатия).
@@ -29,6 +30,7 @@ CB_DISCOUNT = "menu:discount"
 CB_PAYMENTS = "menu:payments"
 CB_DELIVERIES = "menu:deliveries"
 CB_HELP = "menu:help"
+CB_MENU = "menu:main"  # префикс menu: — не сбрасывает режим «диалог с человеком»
 CB_CONFIRM = "order:confirm"
 CB_PHONE_OK = "phone:ok"
 CB_PHONE_RETRY = "phone:retry"
@@ -51,6 +53,15 @@ def _help_row():
     подтверждения и простых шагах её нет; позвать человека там можно командой /human.
     """
     return CallbackButton(text=BTN_HELP, payload=CB_HELP)
+
+
+def back_to_menu_kb():
+    """Разделы меню («Скидка», «Оплаты», «Доставки», «Помощь»). В Telegram меню — постоянная
+    клавиатура внизу чата, а в MAX её нет; чтобы не клеить полное меню под каждый ответ, в
+    разделе остаётся одна кнопка «Меню», которая вернёт его целиком."""
+    b = InlineKeyboardBuilder()
+    b.row(CallbackButton(text=BTN_MENU, payload=CB_MENU))
+    return b.as_markup()
 
 
 def contact_kb():

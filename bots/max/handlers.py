@@ -50,10 +50,12 @@ from bots.max.keyboards import (
     CB_MAT_FILES_DONE,
     CB_MAT_REDO,
     CB_MAT_SKIP_DESC,
+    CB_MENU,
     CB_PAYMENTS,
     CB_PHONE_MANUAL,
     CB_PHONE_OK,
     CB_PHONE_RETRY,
+    back_to_menu_kb,
     confirm_kb,
     contact_kb,
     delivery_mode_kb,
@@ -157,6 +159,21 @@ async def _replace(event: MessageCallback, text: str, attachments=None) -> None:
 async def _replace_menu(event: MessageCallback, text: str) -> None:
     username, bot_id = _bot_identity(event.bot)
     await _replace(event, text, [main_menu_kb(username, bot_id)])
+
+
+async def _replace_section(event: MessageCallback, text: str) -> None:
+    """Ответ раздела меню: вместо полного меню под каждым сообщением — одна кнопка «Меню»."""
+    await _replace(event, text, [back_to_menu_kb()])
+
+
+async def _send_section(bot, chat_id: int, text: str) -> None:
+    await bot.send_message(chat_id=chat_id, text=text, attachments=[back_to_menu_kb()])
+
+
+@router.message_callback(F.callback.payload == CB_MENU)
+async def on_menu(event: MessageCallback, context: BaseContext) -> None:
+    await event.answer()
+    await _replace_menu(event, "Главное меню")
 
 
 async def _persist_files(order_id: int, urls: list[str]) -> list[str]:
@@ -690,7 +707,7 @@ def _discount_text(c: dict) -> str:
 async def on_discount(event: MessageCallback, context: BaseContext) -> None:
     c = await backend.upsert_client(CHANNEL, str(event.callback.user.user_id))
     await event.answer()
-    await _replace_menu(event, _discount_text(c))
+    await _replace_section(event, _discount_text(c))
     if not c.get("master_code"):
         await context.set_state(OrderFlow.entering_promo)
 
@@ -755,7 +772,7 @@ async def on_payments(event: MessageCallback, context: BaseContext) -> None:
     except Exception:  # noqa: BLE001
         orders = []
     if not orders:
-        await _replace_menu(event, "Пока нет заказов.")
+        await _replace_section(event, "Пока нет заказов.")
         return
     lines = ["Ваши заказы и оплаты:\n"]
     for o in orders[:20]:
@@ -764,7 +781,7 @@ async def on_payments(event: MessageCallback, context: BaseContext) -> None:
         lines.append(
             f"#{o['id']} · {o.get('status_label') or o.get('status')} · {price} · оплата: {pay}"
         )
-    await _replace_menu(event, "\n".join(lines))
+    await _replace_section(event, "\n".join(lines))
 
 
 @router.message_callback(F.callback.payload == CB_DELIVERIES)
@@ -786,7 +803,7 @@ async def on_deliveries(event: MessageCallback, context: BaseContext) -> None:
     elif pending:
         await _replace(event, text, [delivery_orders_kb(pending)])
     else:
-        await _replace_menu(event, text)
+        await _replace_section(event, text)
 
 
 async def _call_human(
@@ -812,9 +829,9 @@ async def _call_human(
         logging.warning("call human failed: %s", e)
     await backend.mark_journey(client["id"], "msg_help")
     if event is not None:
-        await _replace_menu(event, texts.get("msg_help"))
+        await _replace_section(event, texts.get("msg_help"))
         return
-    await _send_menu(bot, chat_id, texts.get("msg_help"))
+    await _send_section(bot, chat_id, texts.get("msg_help"))
 
 
 @router.message_callback(F.callback.payload.in_({CB_HELP, CB_HUMAN}))

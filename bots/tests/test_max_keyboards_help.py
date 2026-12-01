@@ -71,3 +71,24 @@ def test_steps_keep_their_own_buttons() -> None:
     } <= set(_payloads(kb.materials_confirm_kb()))
     assert {"mockup:approve:7", "mockup:redo:7"} <= set(_payloads(kb.mockup_kb(7)))
     assert {"dlv:pvz:7", "dlv:door:7"} <= set(_payloads(kb.delivery_mode_kb(7)))
+
+
+# ── Разделы меню: одна кнопка «Меню» вместо полного меню под каждым ответом ──
+
+
+def test_section_screens_have_only_menu_button() -> None:
+    markup = kb.back_to_menu_kb()
+    assert _payloads(markup) == [kb.CB_MENU]
+    # «Меню» не сбрасывает режим «диалог с человеком» (префикс menu:) и не залипает в промокоде
+    assert kb.CB_MENU.startswith("menu:")
+
+
+def test_main_menu_still_has_every_section() -> None:
+    payloads = set(_payloads(kb.main_menu_kb(None, None)))
+    assert {
+        kb.CB_CATALOG,
+        kb.CB_DISCOUNT,
+        kb.CB_PAYMENTS,
+        kb.CB_DELIVERIES,
+        kb.CB_HELP,
+    } <= payloads

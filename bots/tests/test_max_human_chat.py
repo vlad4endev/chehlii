@@ -46,6 +46,7 @@ def backend(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(handlers, "_consult_files_max", AsyncMock(return_value=[]))
     monkeypatch.setattr(handlers, "remember_async", AsyncMock())
     monkeypatch.setattr(handlers, "_send_menu", AsyncMock())
+    monkeypatch.setattr(handlers, "_send_section", AsyncMock())
     monkeypatch.setattr(handlers, "texts", SimpleNamespace(get=lambda code, **kw: code))
     return fake
 
