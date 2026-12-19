@@ -114,3 +114,29 @@ async def test_scenario_button_returns_client_to_the_order_but_menu_does_not() -
     assert (await ctx.get_data())["human_chat"] is True  # меню — не возврат к заказу
     await HumanChatReset()(handler, _callback("delivery:go:5"), {"context": ctx})
     assert (await ctx.get_data())["human_chat"] is False
+
+
+def _answers(event) -> list[str]:
+    return [c.args[0] for c in event.message.answer.await_args_list]
+
+
+async def test_first_message_after_calling_human_gets_handed_over_ack() -> None:
+    """Паритет TG: отбивка «данные передали» — только на первую реплику после кнопки."""
+    ctx = _context()
+    await _call_human(ctx)
+    first, second = _event("Ваш сервис доставки тупит"), _event("Верните деньги")
+    await handlers.on_consult(first, ctx)
+    await handlers.on_consult(second, ctx)
+    assert _answers(first) == ["msg_help_sent"]
+    assert _answers(second) == []
+
+
+async def test_handed_over_ack_mid_scenario() -> None:
+    ctx = _context()
+    await ctx.set_state(OrderFlow.delivery_city)
+    await _call_human(ctx)
+    first, second = _event("Вопрос по доставке"), _event("Ещё вопрос")
+    await _through_guard(ctx, first)
+    await _through_guard(ctx, second)
+    assert _answers(first) == ["msg_help_sent"]
+    assert _answers(second) == []

@@ -32,6 +32,7 @@ from bots.core import consult, delivery, payments, review
 from bots.core.backend import backend
 from bots.core.config import settings
 from bots.core.fetch_media import fetch_bytes
+from bots.core.help_ack import HELP_ACK_CODE, arm_help_ack, take_help_ack
 from bots.core.phone import format_phone, is_russian_mobile, normalize_any_phone
 from bots.core.promo import MAX_PROMO_ATTEMPTS, looks_like_promo_code
 from bots.core.texts import texts
@@ -825,6 +826,7 @@ async def _call_human(
     elif str(current) != str(OrderFlow.consulting):
         # Шаг сценария сохраняем, но реплики клиента теперь идут менеджеру, а не в этот шаг.
         await context.update_data(human_chat=True)
+    await arm_help_ack(context)
     try:
         await consult.ingest(client["id"], "[Клиент нажал «Позвать человека»]", [])
     except Exception as e:  # noqa: BLE001
@@ -1398,7 +1400,9 @@ async def _relay_consult(
         current = await context.get_state()
         if current is None:
             await context.set_state(OrderFlow.consulting)
-    if ack:
+    if await take_help_ack(context):
+        await event.message.answer(texts.get(HELP_ACK_CODE))
+    elif ack:
         await event.message.answer(texts.get("msg_offscript") or texts.get("msg_help_ack"))
     return True
 
@@ -1443,8 +1447,8 @@ async def _relay_offscript(event: MessageCreated, context: BaseContext) -> None:
 async def relay_human_chat(event: MessageCreated, context: BaseContext) -> None:
     """Реплика клиента во время разговора с человеком посреди заказа → менеджеру.
 
-    Шаг сценария не трогаем (клиент сможет к нему вернуться); подтверждение «передано»
-    на каждую реплику не шлём — это уже живой диалог, ответит менеджер."""
+    Шаг сценария не трогаем (клиент сможет к нему вернуться). Подтверждение «передано» —
+    только на первую реплику после кнопки, дальше это живой диалог, ответит менеджер."""
     s = event.message.sender
     await remember_async(s.user_id, event.message.recipient.chat_id)
     client = await backend.upsert_client(
@@ -1463,6 +1467,8 @@ async def relay_human_chat(event: MessageCreated, context: BaseContext) -> None:
         return
     if not ok:
         await event.message.answer("Напишите текст или пришлите фото — передадим администратору.")
+    elif await take_help_ack(context):
+        await event.message.answer(texts.get(HELP_ACK_CODE))
 
 
 @router.message_callback(F.callback.payload.startswith("order:pick:"))
