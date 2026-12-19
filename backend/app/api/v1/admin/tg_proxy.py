@@ -132,7 +132,9 @@ async def check_tg_proxy(_: AdminOnly, session: Session) -> CheckOut:
     """TCP до каждого включённого сервера прокси. Telegram с backend не зовём."""
     enabled, keys, _status = await tg_proxy.load_state(session)
     if not keys:
-        return CheckOut(ok=False, detail="Ключей нет — вставьте VLESS, Hysteria2 или SOCKS5.", keys=[])
+        return CheckOut(
+            ok=False, detail="Ключей нет — вставьте VLESS, Hysteria2 или SOCKS5.", keys=[]
+        )
     results: list[KeyCheckOut] = []
     any_ok = False
     for stored in keys:

@@ -79,9 +79,7 @@ def _branch_prepay_code(order: Order) -> str:
 
 
 def payment_amount(order: Order, kind: PaymentKind, percent: float) -> float:
-    priced = pricing.compute(
-        order.cost or 0, order.margin or 0, float(order.total_discount or 0)
-    )
+    priced = pricing.compute(order.cost or 0, order.margin or 0, float(order.total_discount or 0))
     disc = float(priced.price_with_discount)
     prepay = round(disc * percent / 100, 2)
     if kind == PaymentKind.PREPAYMENT:

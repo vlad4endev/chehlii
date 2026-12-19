@@ -169,18 +169,14 @@ async def clear_trash(_: AdminOnly, session: Session) -> ClearTrashOut:
     Клиенты с активными (не в корзине) заказами пропускаются — их нельзя
     уничтожить, пока история заказов на месте.
     """
-    orders = (
-        await session.scalars(select(Order).where(Order.deleted_at.is_not(None)))
-    ).all()
+    orders = (await session.scalars(select(Order).where(Order.deleted_at.is_not(None)))).all()
     purged_orders = 0
     for o in orders:
         await session.delete(o)
         purged_orders += 1
     await session.flush()
 
-    clients = (
-        await session.scalars(select(Client).where(Client.deleted_at.is_not(None)))
-    ).all()
+    clients = (await session.scalars(select(Client).where(Client.deleted_at.is_not(None)))).all()
     purged_clients = 0
     skipped_clients = 0
     for c in clients:

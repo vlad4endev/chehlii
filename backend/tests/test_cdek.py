@@ -232,9 +232,7 @@ async def test_check_connection_rejects_lk_login_email():
 async def test_check_connection_ok(monkeypatch):
     _fake_client(
         {
-            "/oauth/token": _FakeResponse(
-                200, {"access_token": "t", "expires_in": 3600}
-            ),
+            "/oauth/token": _FakeResponse(200, {"access_token": "t", "expires_in": 3600}),
             "/location/cities": _FakeResponse(200, [{"code": 44, "city": "Москва"}]),
             "/deliverypoints": _FakeResponse(
                 200,

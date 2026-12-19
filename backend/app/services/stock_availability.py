@@ -69,6 +69,7 @@ async def availability(session: AsyncSession) -> dict:
     out_models: list[dict] = []
     low_count = out_count = 0
     for name, group, scope in models:
+
         def key(kind: str, name=name, group=group, scope=scope) -> str:
             return group if group and scope_applies(scope, kind) else name
 

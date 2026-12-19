@@ -35,7 +35,9 @@ async def world():
         await s.execute(update(IphoneModel).values(stock_group_id=None))
         await s.execute(delete(StockGroup))
         admin = AdminUser(
-            email="inv@x.test", full_name="Ирина", password_hash=hash_password("x" * 8),
+            email="inv@x.test",
+            full_name="Ирина",
+            password_hash=hash_password("x" * 8),
             role=AdminRole.ADMIN,
         )
         s.add(admin)

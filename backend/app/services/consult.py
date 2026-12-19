@@ -60,9 +60,7 @@ def preview_text(text: str | None, media: list | None) -> str:
     if not items:
         return "Сообщение"
     kinds = [
-        _MEDIA_LABEL.get(str(m.get("type") or ""), "файл")
-        for m in items
-        if isinstance(m, dict)
+        _MEDIA_LABEL.get(str(m.get("type") or ""), "файл") for m in items if isinstance(m, dict)
     ]
     if not kinds:
         return "Вложение"
@@ -258,9 +256,7 @@ async def send_scenario(
     else:
         # Только текст — выходим из консультации не трогаем FSM.
         pass
-    await enqueue_scenario(
-        session, client, text=text, code=code, state=state, order_id=order_id
-    )
+    await enqueue_scenario(session, client, text=text, code=code, state=state, order_id=order_id)
     await session.flush()
     return msg
 
@@ -302,13 +298,9 @@ async def close_with_notify(
     return msg
 
 
-async def take_pending_fsm(
-    session: AsyncSession, *, client_id: int
-) -> dict | None:
+async def take_pending_fsm(session: AsyncSession, *, client_id: int) -> dict | None:
     """Снять pending_fsm с треда клиента (для outer middleware бота)."""
-    thread = await session.scalar(
-        select(ConsultThread).where(ConsultThread.client_id == client_id)
-    )
+    thread = await session.scalar(select(ConsultThread).where(ConsultThread.client_id == client_id))
     if thread is None or not thread.pending_fsm:
         return None
     pending = dict(thread.pending_fsm)

@@ -77,7 +77,9 @@ def parse_share_link(raw: str) -> dict[str, Any]:
     if scheme == "hysteria":
         raise ProxyParseError("Hysteria 1 не поддерживается — вставьте hysteria2:// или hy2://")
     if scheme in {"trojan", "ss", "ssr", "tuic"}:
-        raise ProxyParseError(f"{scheme} не поддерживается — вставьте VLESS, Hysteria2 (hy2://) или SOCKS5")
+        raise ProxyParseError(
+            f"{scheme} не поддерживается — вставьте VLESS, Hysteria2 (hy2://) или SOCKS5"
+        )
     raise ProxyParseError("Ожидалась ссылка vless://, hysteria2:// / hy2://, socks5:// или http://")
 
 

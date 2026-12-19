@@ -72,6 +72,7 @@ _PAST_POSTPAY = {
 
 _KIND_RU = {"prepayment": "предоплата", "postpayment": "постоплата", "delivery": "доставка"}
 
+
 class LinkIn(BaseModel):
     order_id: int
     kind: PaymentKind = PaymentKind.PREPAYMENT
@@ -596,9 +597,7 @@ async def payment_success_id_post(
     return await _success_response(request, session, payment_id)
 
 
-async def _fail_page(
-    request: Request, session: AsyncSession, payment_id: int | None = None
-) -> str:
+async def _fail_page(request: Request, session: AsyncSession, payment_id: int | None = None) -> str:
     params = await _params(request)
     pid = payment_id or _id_from_params(params)
     channel = await _client_channel_from_params(session, params, pid)

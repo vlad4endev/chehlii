@@ -93,8 +93,9 @@ async def ensure_components(session: AsyncSession) -> None:
     await im.ensure_seeded(session)
     models = (
         await session.execute(
-            select(IphoneModel.name, StockGroup.name, StockGroup.scope)
-            .outerjoin(StockGroup, StockGroup.id == IphoneModel.stock_group_id)
+            select(IphoneModel.name, StockGroup.name, StockGroup.scope).outerjoin(
+                StockGroup, StockGroup.id == IphoneModel.stock_group_id
+            )
         )
     ).all()
     wanted: set[tuple[str, str, str | None]] = set()
@@ -113,10 +114,12 @@ async def ensure_components(session: AsyncSession) -> None:
     if missing:
         await session.execute(
             pg_insert(StockComponent)
-            .values([
-                {"kind": k, "model_name": m, "plate_type": p, "qty": 0}
-                for k, m, p in sorted(missing, key=lambda t: (t[1], t[0], t[2] or ""))
-            ])
+            .values(
+                [
+                    {"kind": k, "model_name": m, "plate_type": p, "qty": 0}
+                    for k, m, p in sorted(missing, key=lambda t: (t[1], t[0], t[2] or ""))
+                ]
+            )
             .on_conflict_do_nothing()
         )
 
@@ -135,7 +138,9 @@ async def get_component(
     model_name = await stock_key(session, kind, model_name)
     plate = None if kind == StockKind.BASE else plate_type
     if kind == StockKind.PLATE and plate not in (PlateType.SILVER, PlateType.BLACK):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Для пластины укажите plate_type: silver|black")
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Для пластины укажите plate_type: silver|black"
+        )
     if kind == StockKind.BASE:
         plate = None
 
@@ -588,9 +593,7 @@ async def deduct_for_order(session: AsyncSession, order: Order) -> bool:
         return False
     plate = _normalize_plate(case_type.plate_type)
     base = await get_component(session, StockKind.BASE, order.model_name, create=True)
-    plate_row = await get_component(
-        session, StockKind.PLATE, order.model_name, plate, create=True
-    )
+    plate_row = await get_component(session, StockKind.PLATE, order.model_name, plate, create=True)
     try:
         # Две проверки «хватает ли» делает сам UPDATE; savepoint откатывает первую, если
         # вторая не прошла, и не трогает остальную транзакцию (платёж, статус заказа).
@@ -624,9 +627,7 @@ async def restore_for_order(session: AsyncSession, order: Order) -> None:
         return
     plate = _normalize_plate(case_type.plate_type)
     base = await get_component(session, StockKind.BASE, order.model_name, create=True)
-    plate_row = await get_component(
-        session, StockKind.PLATE, order.model_name, plate, create=True
-    )
+    plate_row = await get_component(session, StockKind.PLATE, order.model_name, plate, create=True)
     await _apply_delta(
         session,
         base,
@@ -789,9 +790,7 @@ async def purchase_settings(session: AsyncSession) -> dict[str, int]:
             session, "warehouse.lookback_days", DEFAULT_LOOKBACK_DAYS
         ),
         "lead_days": await _setting_int(session, "warehouse.lead_days", DEFAULT_LEAD_DAYS),
-        "safety_days": await _setting_int(
-            session, "warehouse.safety_days", DEFAULT_SAFETY_DAYS
-        ),
+        "safety_days": await _setting_int(session, "warehouse.safety_days", DEFAULT_SAFETY_DAYS),
     }
 
 

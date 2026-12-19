@@ -17,7 +17,9 @@ def service_label(code: str | None) -> str | None:
     return SERVICE_LABELS.get(code, code)
 
 
-def tracking_url(service: str | None, code: str | None, *, sharing_url: str | None = None) -> str | None:
+def tracking_url(
+    service: str | None, code: str | None, *, sharing_url: str | None = None
+) -> str | None:
     """Публичная ссылка на отслеживание. Для Яндекса предпочтителен sharing_url из API."""
     if sharing_url:
         return sharing_url

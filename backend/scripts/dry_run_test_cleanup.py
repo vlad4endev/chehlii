@@ -46,19 +46,14 @@ async def main() -> None:
         suspect_clients = [c for c in clients if _client_suspect(c)]
         client_ids = {c.id for c in suspect_clients}
 
-        all_orders = (
-            await session.scalars(select(Order).where(Order.deleted_at.is_(None)))
-        ).all()
-        suspect_orders = [
-            o for o in all_orders if o.is_test or o.client_id in client_ids
-        ]
+        all_orders = (await session.scalars(select(Order).where(Order.deleted_at.is_(None)))).all()
+        suspect_orders = [o for o in all_orders if o.is_test or o.client_id in client_ids]
 
         all_reviews = (await session.scalars(select(Review))).all()
         suspect_reviews = [
             r
             for r in all_reviews
-            if (r.client_id in client_ids)
-            or (r.author_name and TEST_NICK_RE.search(r.author_name))
+            if (r.client_id in client_ids) or (r.author_name and TEST_NICK_RE.search(r.author_name))
         ]
 
         broadcasts = (await session.scalars(select(Broadcast))).all()
@@ -78,9 +73,7 @@ async def main() -> None:
         print(f"  #{o.id}  client={o.client_id}  status={o.status}  is_test={o.is_test}")
     print(f"\nОтзывы ({len(suspect_reviews)}):")
     for r in suspect_reviews:
-        print(
-            f"  #{r.id}  client={r.client_id}  author={r.author_name!r}  status={r.status}"
-        )
+        print(f"  #{r.id}  client={r.client_id}  author={r.author_name!r}  status={r.status}")
     print(f"\nРассылки-кандидаты ({len(suspect_broadcasts)}):")
     for b in suspect_broadcasts:
         preview = (b.text or "")[:80].replace("\n", " ")

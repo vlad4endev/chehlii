@@ -81,8 +81,11 @@ async def test_merge_sums_stock_and_keeps_history(session) -> None:
     assert await stock(session, "base", B) is None
     # история не потеряна: все прежние движения на месте + записи об объединении
     assert await movements_total(session) >= before
-    reasons = (await session.scalars(select(StockMovement.reason).where(
-        StockMovement.comment.like("Объединение:%")))).all()
+    reasons = (
+        await session.scalars(
+            select(StockMovement.reason).where(StockMovement.comment.like("Объединение:%"))
+        )
+    ).all()
     assert reasons and set(reasons) == {StockMovementReason.ADJUST}
 
 
@@ -125,8 +128,11 @@ async def test_order_for_one_model_draws_from_group_and_syncs_all_members(sessio
 
     assert await stock(session, "base", "Pro Max") == 4
     assert await stock(session, "plate", "Pro Max", "black") == 4
-    stocks = (await session.scalars(select(CaseTypeModel.stock).where(
-        CaseTypeModel.case_type_id == case.id))).all()
+    stocks = (
+        await session.scalars(
+            select(CaseTypeModel.stock).where(CaseTypeModel.case_type_id == case.id)
+        )
+    ).all()
     assert stocks == [4, 4]  # кэш «в наличии» обновился у обеих моделей группы
 
     await wh.restore_for_order(session, order)
@@ -208,8 +214,9 @@ async def test_ensure_components_does_not_recreate_member_positions(session) -> 
     await wh.ensure_components(session)
     await sg.save_group(session, name="Pro Max", scope="both", models=[A, B])
     await wh.ensure_components(session)
-    own = (await session.scalars(select(StockComponent).where(
-        StockComponent.model_name.in_([A, B])))).all()
+    own = (
+        await session.scalars(select(StockComponent).where(StockComponent.model_name.in_([A, B])))
+    ).all()
     assert own == []
 
 
