@@ -10,6 +10,7 @@ from app.api.v1.admin.brand import router as brand_router
 from app.api.v1.admin.broadcasts import router as broadcasts_router
 from app.api.v1.admin.catalog import router as catalog_router
 from app.api.v1.admin.clients import router as clients_router
+from app.api.v1.admin.collections import router as collections_router
 from app.api.v1.admin.consult import router as consult_router
 from app.api.v1.admin.integrations import router as integrations_router
 from app.api.v1.admin.journeys import router as journeys_router
@@ -28,6 +29,7 @@ admin_router = APIRouter()
 admin_router.include_router(auth_router, prefix="/auth", tags=["admin-auth"])
 admin_router.include_router(stats_router, prefix="/stats", tags=["admin-stats"])
 admin_router.include_router(catalog_router, prefix="/case-types", tags=["admin-catalog"])
+admin_router.include_router(collections_router, prefix="/collections", tags=["admin-collections"])
 admin_router.include_router(orders_router, prefix="/orders", tags=["admin-orders"])
 admin_router.include_router(clients_router, prefix="/clients", tags=["admin-clients"])
 admin_router.include_router(reviews_router, prefix="/reviews", tags=["admin-reviews"])

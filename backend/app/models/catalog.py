@@ -8,6 +8,19 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, TimestampMixin
 
 
+class Collection(Base, TimestampMixin):
+    """Коллекция (серия) готовых дизайнов: лента «Коллекции» в каталоге мини-приложения."""
+
+    __tablename__ = "collections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    # Миниатюра в ленте коллекций. Нет — мини-приложение рисует монограмму.
+    cover_url: Mapped[str | None] = mapped_column(String(1024))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+
+
 class CaseType(Base, TimestampMixin):
     __tablename__ = "case_types"
 
@@ -25,6 +38,11 @@ class CaseType(Base, TimestampMixin):
     plate_type: Mapped[str | None] = mapped_column(
         String(16), default="black", server_default="black"
     )
+    # Коллекция готового дизайна. У кастомного чехла не задаётся: он скрыт из каталога.
+    collection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("collections.id", ondelete="SET NULL"), index=True
+    )
+    collection: Mapped[Collection | None] = relationship(lazy="selectin")
 
     models: Mapped[list[CaseTypeModel]] = relationship(
         back_populates="case_type", cascade="all, delete-orphan"

@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.admin.deps import AdminOnly
 from app.core.database import get_session
 from app.models.settings import IntegrationSetting
 from app.services import integrations
+from app.services import portfolio as pf
 
 router = APIRouter()
 
@@ -56,3 +57,22 @@ async def save_hero(
             row.value = val
     await session.commit()
     return HeroOut(image_url=body.image_url, title=body.title, glb_url=body.glb_url)
+
+
+class PortfolioIn(BaseModel):
+    items: list[pf.PortfolioItem] = Field(max_length=pf.MAX_ITEMS)
+
+
+@router.get("/portfolio", response_model=list[pf.PortfolioItem])
+async def read_portfolio(
+    _: AdminOnly, session: Annotated[AsyncSession, Depends(get_session)]
+) -> list[pf.PortfolioItem]:
+    return await pf.load(session)
+
+
+@router.put("/portfolio", response_model=list[pf.PortfolioItem])
+async def save_portfolio(
+    body: PortfolioIn, _: AdminOnly, session: Annotated[AsyncSession, Depends(get_session)]
+) -> list[pf.PortfolioItem]:
+    """Сохраняет галерею целиком (порядок = порядок в мини-приложении)."""
+    return await pf.save(session, body.items)
