@@ -419,6 +419,11 @@ input, select, textarea { font-family: inherit; }
 .modal { position: fixed; inset: 0; z-index: 50; background: rgba(18, 18, 20, 0.5); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 20px; }
 .modal__card { width: 100%; max-width: 560px; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); display: flex; flex-direction: column; background: var(--panel); border-radius: 18px; box-shadow: var(--shadow-pop); }
 .modal__card--wide { max-width: 660px; }
+/* Карточка — элемент grid: без min-width: 0 её ширина тянется по самому широкому содержимому
+   (select с длинными статусами, длинное слово в описании) и на телефоне вылезает за экран. */
+.modal__card, .modal__body { min-width: 0; }
+.modal__body p, .modal__body .deflist__value { overflow-wrap: anywhere; }
+.inline-form .input, .inline-form select.input { min-width: 0; }
 .modal__head { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--line); }
 .modal__title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
 .modal__close { border: none; background: none; font-size: 18px; color: var(--ink-soft); width: 32px; height: 32px; border-radius: 8px; }
@@ -993,7 +998,8 @@ select.input { appearance: none; cursor: pointer; }
   /* Модалка — на весь экран */
   .modal { padding: 0; }
   .modal__card, .modal__card--wide { max-width: 100%; width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
-  .deflist { grid-template-columns: 104px 1fr; }
+  /* Подпись — по самой длинной («Себестоимость»), без разрыва слова; значение переносится. */
+  .deflist { grid-template-columns: max-content minmax(0, 1fr); }
   .orderhero { flex-direction: column; align-items: flex-start; }
   .contact-ch { flex-direction: column; align-items: stretch; }
   .contact-ch__actions { width: 100%; }
