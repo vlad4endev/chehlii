@@ -5,6 +5,7 @@ import { ApiError } from '../api'
 import { useAuth } from '../auth'
 import { Icon } from '../icons'
 import { type RecentOrder, type Stats, fetchStats } from '../statsApi'
+import { useAutoRefresh } from '../useAutoRefresh'
 
 const CHANNEL_LABEL: Record<string, string> = { tg: 'Telegram', max: 'MAX' }
 
@@ -42,6 +43,16 @@ export function Dashboard() {
       .then(setStats)
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Не удалось загрузить сводку'))
   }, [])
+
+  // Счётчики и «последние заказы» обновляются сами; сбой тихого запроса не прячет сводку.
+  useAutoRefresh(
+    () =>
+      fetchStats().then((s) => {
+        setStats(s)
+        setError(null)
+      }),
+    stats != null || error != null,
+  )
 
   if (!user) return null
   const greeting = user.full_name || user.email

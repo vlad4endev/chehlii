@@ -20,6 +20,7 @@ import {
   syncShipment,
   uploadMockup,
 } from '../ordersApi'
+import { useAutoRefresh } from '../useAutoRefresh'
 
 function statusNotifyFeedback(d: OrderDetail): string {
   if (d.client_notified) {
@@ -28,7 +29,7 @@ function statusNotifyFeedback(d: OrderDetail): string {
       : 'Клиенту отправлено уведомление.'
   }
   if (MOCKUP_STATUSES.has(d.status)) {
-    return 'Статус обновлён без сообщения. Макет клиенту — только через «Загрузить и отправить».'
+    return 'Статус обновлён без сообщения. Макет клиенту — только через «Отправить клиенту» в блоке «Макет».'
   }
   return 'Статус обновлён. Для этого шага уведомление клиенту не предусмотрено.'
 }
@@ -64,6 +65,8 @@ export function Orders() {
   )
   const [channel, setChannel] = useState('')
   const [q, setQ] = useState('')
+  // Поиск применяется по Enter; автообновление использует применённый, а не набираемый текст.
+  const [appliedQ, setAppliedQ] = useState('')
   const [sort, setSort] = useState<SortKey>('date_desc')
   const [view, setView] = useState<ViewMode>('table')
   // ?open=<id> — ссылка из других разделов (например, со склада) сразу открывает заказ.
@@ -74,22 +77,38 @@ export function Orders() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
 
-  async function reload() {
-    setLoading(true)
-    setError(null)
+  // Ответ устаревшего запроса (фильтр успели сменить) не должен перетереть свежий список.
+  const requestSeq = useRef(0)
+
+  async function reload(silent = false) {
+    const seq = ++requestSeq.current
+    if (!silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
-      setItems(await fetchOrders({ status, channel, q: q.trim() || undefined }))
+      const rows = await fetchOrders({ status, channel, q: appliedQ || undefined })
+      if (seq === requestSeq.current) {
+        setItems(rows)
+        setError(null) // сеть вернулась — список снова актуален
+      }
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Не удалось загрузить заказы')
+      // Тихое обновление не прячет уже показанный список из-за сбоя сети.
+      if (!silent && seq === requestSeq.current) {
+        setError(e instanceof ApiError ? e.message : 'Не удалось загрузить заказы')
+      }
     } finally {
-      setLoading(false)
+      if (!silent && seq === requestSeq.current) setLoading(false)
     }
   }
 
   useEffect(() => {
     reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, channel])
+  }, [status, channel, appliedQ])
+
+  // Новые заказы и смена статусов (бот, оплата, доставка) появляются без перезагрузки.
+  useAutoRefresh(() => reload(true), !loading)
 
   // Локальная сортировка (дата/сумма/статус). Индекс в STATUSES отражает порядок воронки.
   const sorted = useMemo(() => {
@@ -132,7 +151,9 @@ export function Orders() {
           className="filters__search"
           onSubmit={(e) => {
             e.preventDefault()
-            reload()
+            const next = q.trim()
+            if (next === appliedQ) reload()
+            else setAppliedQ(next)
           }}
         >
           <input
@@ -272,7 +293,7 @@ export function Orders() {
       )}
 
       {openId != null && (
-        <OrderModal id={openId} onClose={() => setOpenId(null)} onChanged={reload} />
+        <OrderModal id={openId} onClose={() => setOpenId(null)} onChanged={() => reload(true)} />
       )}
     </div>
   )
@@ -295,6 +316,11 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
   const [shipMsg, setShipMsg] = useState<string | null>(null)
   const [shipErr, setShipErr] = useState<string | null>(null)
   const mockupInputRef = useRef<HTMLInputElement>(null)
+  // Макет: сначала выбираем файл, отправляем клиенту отдельной кнопкой.
+  const [mockupFile, setMockupFile] = useState<File | null>(null)
+  const [mockupPreview, setMockupPreview] = useState<string | null>(null)
+  // Растёт при каждом явном обновлении заказа: ответ фонового опроса, начатого раньше, отбрасываем.
+  const orderVersion = useRef(0)
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const canEditOrder = user?.role !== 'printer'
@@ -308,10 +334,47 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
   )
   const needsForce = Boolean(nextStatus && !forwardValues.has(nextStatus))
 
+  function applyOrder(d: OrderDetail) {
+    orderVersion.current += 1
+    setOrder(d)
+  }
+
+  // Статус, оплата, трек меняются ботом и вебхуками — карточка подтягивает их сама.
+  // Пока идёт действие админа, не трогаем: его результат придёт ответом на запрос.
+  async function refreshSilently() {
+    if (busy || mockupBusy || shipBusy) return
+    const startedAt = orderVersion.current
+    const d = await fetchOrder(id)
+    if (orderVersion.current === startedAt) setOrder(d)
+  }
+
+  useAutoRefresh(refreshSilently, order != null)
+
+  useEffect(() => {
+    if (!mockupFile || !mockupFile.type.startsWith('image/')) {
+      setMockupPreview(null)
+      return
+    }
+    const url = URL.createObjectURL(mockupFile)
+    setMockupPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [mockupFile])
+
+  function pickMockup(file: File | null) {
+    setMockupFile(file)
+    setMockupErr(null)
+    setMockupOk(null)
+  }
+
+  function clearMockupPick() {
+    setMockupFile(null)
+    if (mockupInputRef.current) mockupInputRef.current.value = ''
+  }
+
   async function load() {
     try {
       const d = await fetchOrder(id)
-      setOrder(d)
+      applyOrder(d)
       setNextStatus('')
       setMockupErr(null)
       setMockupOk(null)
@@ -342,7 +405,7 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
     setStatusMsg(null)
     try {
       const d = await changeStatus(id, nextStatus, force)
-      setOrder(d)
+      applyOrder(d)
       setNextStatus('')
       setStatusMsg(statusNotifyFeedback(d))
       onChanged()
@@ -353,27 +416,30 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
     }
   }
 
-  async function sendMockup(file: File) {
+  async function sendMockup() {
+    const file = mockupFile
+    if (!file) return
     setMockupBusy(true)
     setBusy(true)
     setMockupErr(null)
     setMockupOk(null)
     try {
       const d = await uploadMockup(id, file)
-      setOrder(d)
+      applyOrder(d)
       const sent = d.status === 'mockup_sent'
       setMockupOk(
         sent
           ? 'Макет отправлен клиенту, статус — «Отправка макета».'
           : `Макет отправлен клиенту. Статус заказа: «${d.status_label}».`,
       )
+      clearMockupPick()
       onChanged()
     } catch (e) {
+      // Выбранный файл оставляем — можно повторить отправку без повторного выбора.
       setMockupErr(e instanceof ApiError ? e.message : 'Не удалось отправить макет')
     } finally {
       setMockupBusy(false)
       setBusy(false)
-      if (mockupInputRef.current) mockupInputRef.current.value = ''
     }
   }
 
@@ -397,7 +463,7 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
     setShipMsg(null)
     try {
       const d = await fulfillShipment(id)
-      setOrder(d)
+      applyOrder(d)
       setShipMsg(
         d.tracking_code
           ? `Заявка создана. Трек: ${d.tracking_code}`
@@ -417,7 +483,7 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
     setShipMsg(null)
     try {
       const d = await syncShipment(id)
-      setOrder(d)
+      applyOrder(d)
       const parts = [
         d.tracking_code ? `Трек: ${d.tracking_code}` : null,
         d.carrier_status_name || d.carrier_status
@@ -540,26 +606,44 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
                     className="input"
                     type="file"
                     accept="image/*,.pdf"
+                    aria-label="Файл макета"
                     disabled={busy || mockupBusy}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file) void sendMockup(file)
-                    }}
+                    onChange={(e) => pickMockup(e.target.files?.[0] ?? null)}
                   />
                   <button
                     type="button"
                     className="btn btn--primary"
-                    disabled={busy || mockupBusy}
-                    onClick={() => mockupInputRef.current?.click()}
+                    disabled={!mockupFile || busy || mockupBusy}
+                    onClick={() => void sendMockup()}
                   >
-                    {mockupBusy ? 'Отправка…' : 'Загрузить и отправить'}
+                    {mockupBusy ? 'Отправка…' : 'Отправить клиенту'}
                   </button>
                 </div>
+                {mockupFile && (
+                  <div className="mockup-pick">
+                    {mockupPreview && (
+                      <img className="mockup-pick__img" src={mockupPreview} alt="Выбранный макет" />
+                    )}
+                    <span className="mockup-pick__name">
+                      {mockupFile.name}
+                      <span className="muted"> — ещё не отправлен</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="linkbtn"
+                      disabled={mockupBusy}
+                      onClick={clearMockupPick}
+                    >
+                      Убрать
+                    </button>
+                  </div>
+                )}
                 {mockupErr && <div className="form-msg form-msg--err">{mockupErr}</div>}
                 {mockupOk && <div className="form-msg form-msg--ok">{mockupOk}</div>}
                 <div className="card__hint">
-                  Файл сохранится локально и на Яндекс.Диске. Клиент увидит картинку в чате
-                  с кнопками «Подтвердить / Переделать», статус станет «Отправка макета».
+                  Выберите файл и проверьте превью, затем нажмите «Отправить клиенту». Файл
+                  сохранится локально и на Яндекс.Диске, клиент увидит картинку в чате с кнопками
+                  «Подтвердить / Переделать», статус станет «Отправка макета».
                 </div>
                 </>
               )}
@@ -682,7 +766,7 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
                               setBusy(true)
                               try {
                                 const d = await setOrderTestFlag(id, next)
-                                setOrder(d)
+                                applyOrder(d)
                                 onChanged()
                               } catch (err) {
                                 setError(
@@ -714,7 +798,7 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
               <div className="field__label">Сменить статус</div>
               <div className="card__hint">
                 Клиенту уходит сценарий по статусу (оплата, доставка, отзыв…). Макет — только
-                через «Загрузить и отправить».
+                через «Отправить клиенту» в блоке «Макет».
                 {isAdmin
                   ? ' Админ может выбрать любой статус: вне воронки — с подтверждением в обход порядка.'
                   : ''}
