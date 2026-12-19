@@ -149,10 +149,22 @@ class Backend:
         r.raise_for_status()
         return r.json()
 
-    async def yandex_pickup_points(self, location: str, limit: int = 8) -> list[dict]:
+    async def yandex_pickup_points(
+        self,
+        location: str | None,
+        limit: int = 8,
+        *,
+        latitude: float | None = None,
+        longitude: float | None = None,
+    ) -> list[dict]:
+        params: dict = {"limit": limit}
+        if location:
+            params["location"] = location
+        if latitude is not None and longitude is not None:
+            params.update(lat=latitude, lon=longitude)
         r = await self._client.get(
             "/delivery/yandex/pickup-points",
-            params={"location": location, "limit": limit},
+            params=params,
             timeout=40.0,
         )
         r.raise_for_status()

@@ -455,6 +455,7 @@ class PickupPointOut(BaseModel):
     address: str | None
     latitude: float | None
     longitude: float | None
+    distance_km: float | None = None
 
 
 @router.get(
@@ -466,11 +467,20 @@ async def yandex_pickup_points(
     session: Session,
     location: Annotated[str | None, Query(description="Город или адрес для фильтра")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    lat: Annotated[float | None, Query(ge=-90, le=90, description="Широта клиента")] = None,
+    lon: Annotated[float | None, Query(ge=-180, le=180, description="Долгота клиента")] = None,
 ) -> list[PickupPointOut]:
-    """ПВЗ Яндекса для выбора клиентом. `location` сужает список до города."""
+    """ПВЗ Яндекса для выбора клиентом. `location` сужает список до города.
+
+    `lat`/`lon` — геопозиция клиента из мессенджера: точки сортируются по расстоянию.
+    """
+    if (lat is None) != (lon is None):
+        raise HTTPException(400, "Передайте широту и долготу вместе.")
     cfg = await yandex_cfg(session)
     try:
-        points = await yandex_delivery.pickup_points(cfg, location=location, limit=limit)
+        points = await yandex_delivery.pickup_points(
+            cfg, location=location, limit=limit, latitude=lat, longitude=lon
+        )
     except yandex_delivery.YandexDeliveryError as e:
         raise HTTPException(400, f"Яндекс Доставка: {e}") from e
     return [PickupPointOut(**p) for p in points if p.get("id")]

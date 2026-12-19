@@ -10,9 +10,11 @@ from maxapi.types import (
     LinkButton,
     OpenAppButton,
     RequestContactButton,
+    RequestGeoLocationButton,
 )
 from maxapi.utils.inline_keyboard import InlineKeyboardBuilder
 
+from bots.core import delivery
 from bots.core.payments import PayButton
 
 # Подписи кнопок меню.
@@ -182,6 +184,14 @@ def delivery_mode_kb(order_id: int, service: str | None = None):
             CallbackButton(text="📦 Пункт выдачи", payload=f"dlv:pvz:{order_id}"),
             CallbackButton(text="🚚 Курьер до двери", payload=f"dlv:door:{order_id}"),
         )
+    return b.as_markup()
+
+
+def location_request_kb(order_id: int):
+    """Кнопка геопозиции под подсказкой «Пункт выдачи» — ближайшие ПВЗ без ввода адреса."""
+    b = InlineKeyboardBuilder()
+    b.row(RequestGeoLocationButton(text=delivery.BTN_LOCATION))
+    b.row(CallbackButton(text="🚚 Курьер до двери", payload=f"dlv:door:{order_id}"))
     return b.as_markup()
 
 

@@ -42,6 +42,7 @@ from bots.tg.keyboards import (
     delivery_points_kb,
     delivery_service_kb,
     delivery_start_kb,
+    location_request_kb,
     main_menu_kb,
     materials_confirm_kb,
     materials_files_done_kb,
@@ -800,6 +801,7 @@ async def _start_delivery(
         delivery_mode=None,
         delivery_city=None,
         delivery_points=[],
+        delivery_origin=None,
         delivery_service=services[0] if len(services) == 1 else None,
     )
     if not services:
@@ -915,7 +917,16 @@ async def on_delivery_cb(cb: CallbackQuery, state: FSMContext) -> None:
             delivery_mode=action,
             delivery_service=service,
             delivery_points=[],
+            delivery_origin=None,
         )
+        if action == "pvz" and delivery.supports_nearby(service) and cb.message:
+            # Reply-кнопку геопозиции нельзя повесить правкой сообщения — шлём новое.
+            await state.update_data(location_kb=True)
+            await cb.message.answer(
+                delivery.pvz_prompt(service), reply_markup=location_request_kb()
+            )
+            await cb.answer()
+            return
         hint = (
             delivery.pvz_prompt(service)
             if action == "pvz"
@@ -947,19 +958,58 @@ async def on_delivery_city(msg: Message, state: FSMContext) -> None:
         await msg.answer("Напишите город или индекс.")
         return
     data = await state.get_data()
-    mode = data.get("delivery_mode")
-    order_id = int(data["order_id"])
-    if mode == "door":
-        await state.update_data(delivery_city=city)
+    if data.get("delivery_mode") == "door":
+        await state.update_data(delivery_city=city, location_kb=False)
         await state.set_state(OrderFlow.delivery_address)
-        await msg.answer("Напишите улицу, дом и квартиру.")
+        # Кнопка геопозиции могла остаться от «Пункта выдачи» — возвращаем меню.
+        menu = main_menu_kb() if data.get("location_kb") else None
+        await msg.answer("Напишите улицу, дом и квартиру.", reply_markup=menu)
         return
+    origin = data.get("delivery_origin") or {}
+    await _search_points(msg, state, city, origin.get("lat"), origin.get("lon"))
+
+
+@router.message(StateFilter(OrderFlow.delivery_city, OrderFlow.delivery_pvz), F.location)
+async def on_delivery_location(msg: Message, state: FSMContext) -> None:
+    data = await state.get_data()
     service = await delivery.resolve_service(data.get("delivery_service"))
+    door = data.get("delivery_mode") == "door"
+    if door or not delivery.supports_nearby(service):
+        await state.update_data(location_kb=False)
+        await msg.answer(
+            delivery.location_unsupported_text(door=door), reply_markup=main_menu_kb()
+        )
+        return
+    await state.set_state(OrderFlow.delivery_city)
+    await _search_points(msg, state, None, msg.location.latitude, msg.location.longitude)
+
+
+async def _search_points(
+    msg: Message,
+    state: FSMContext,
+    city: str | None,
+    lat: float | None = None,
+    lon: float | None = None,
+) -> None:
+    """ПВЗ по городу/адресу и (или) геопозиции клиента → список с кнопками-номерами."""
+    data = await state.get_data()
+    order_id = int(data["order_id"])
+    service = await delivery.resolve_service(data.get("delivery_service"))
+    if data.get("location_kb"):
+        # Убираем кнопку геопозиции и возвращаем меню; заодно клиент видит, что поиск идёт.
+        await state.update_data(location_kb=False)
+        await msg.answer(delivery.SEARCHING_TEXT, reply_markup=main_menu_kb())
     try:
-        points = await delivery.pickup_points(city, service)
+        points = await delivery.pickup_points(city, service, latitude=lat, longitude=lon)
     except Exception as e:  # noqa: BLE001
         await msg.answer(delivery.api_error(e))
         return
+    if not points and city is None:
+        # Рядом ничего (или API не ищет по координатам) — уточняем город, координаты храним.
+        await state.update_data(delivery_origin={"lat": lat, "lon": lon})
+        await msg.answer(delivery.nearby_need_city_text(service))
+        return
+    await state.update_data(delivery_origin=None)
     if not points:
         await msg.answer(
             delivery.empty_points_text(service),
