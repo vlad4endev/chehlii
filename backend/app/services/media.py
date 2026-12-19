@@ -155,7 +155,8 @@ def persist_bytes(content: bytes, ext: str, subdir: str) -> SavedFile:
     except OSError as e:
         raise OSError(
             f"MEDIA_ROOT недоступен ({root}): {e}. "
-            "На сервере проверьте том infra/media и что rsync не удалил его (--exclude infra/media)."
+            "На сервере проверьте том infra/media и что rsync не удалил его "
+            "(--exclude infra/media)."
         ) from e
     folder = root / subdir
     folder.mkdir(parents=True, exist_ok=True)

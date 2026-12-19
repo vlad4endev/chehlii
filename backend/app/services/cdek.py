@@ -41,9 +41,7 @@ TARIFF_WAREHOUSE_DOOR = 137
 TARIFF_DOOR_WAREHOUSE = 138
 TARIFF_DOOR_DOOR = 139
 
-_UUID = re.compile(
-    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-)
+_UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 # Кэш токенов по (base, account): (token, expires_at).
 _token_cache: dict[tuple[str, str], tuple[str, float]] = {}
 
@@ -158,9 +156,7 @@ async def _request(
         )
     if r.status_code == 401 and not _retried:
         _token_cache.pop((base, cfg["account"]), None)
-        return await _request(
-            cfg, method, path, json=json, params=params, raw=raw, _retried=True
-        )
+        return await _request(cfg, method, path, json=json, params=params, raw=raw, _retried=True)
     if r.status_code >= 400:
         raise CdekError(f"{path}: {_format_http_error(r.status_code, r.text)}")
     if raw:
@@ -700,7 +696,6 @@ async def check_connection(cfg: dict) -> tuple[bool, str]:
             )
     else:
         extra = (
-            ". Задайте код ПВЗ отгрузки (shipment_point) — "
-            "без него тариф склад-дверь не создастся"
+            ". Задайте код ПВЗ отгрузки (shipment_point) — без него тариф склад-дверь не создастся"
         )
     return True, f"связь есть, токен принят ({mode}). Город: {city}{extra}"

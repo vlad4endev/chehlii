@@ -125,9 +125,7 @@ def _api_error(path: str, r: httpx.Response) -> YandexDeliveryError:
         return YandexDeliveryError(f"{path}: {_ERROR_HINTS[code]} [{code}]")
     # Platform API иногда отдаёт validation_error без отдельного кода полей.
     low = message.lower()
-    if "doesn't accept payment on delivery" in low or (
-        "не принима" in low and "оплат" in low
-    ):
+    if "doesn't accept payment on delivery" in low or ("не принима" in low and "оплат" in low):
         return YandexDeliveryError(
             f"{path}: этот ПВЗ не принимает оплату при получении. Выберите другой "
             "пункт или способ оплаты «Уже оплачено» (already_paid) в настройках "

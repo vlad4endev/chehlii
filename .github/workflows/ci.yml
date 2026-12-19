@@ -27,6 +27,18 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s
           --health-timeout 3s --health-retries 10
+    env:
+      APP_ENV: ci
+      POSTGRES_HOST: localhost
+      POSTGRES_USER: casetop
+      POSTGRES_PASSWORD: casetop
+      POSTGRES_DB: casetop_test
+      REDIS_HOST: localhost
+      JWT_SECRET: ci_secret
+      # По умолчанию /app/media — путь в Docker; на раннере туда нет прав на запись.
+      MEDIA_ROOT: /tmp/casetop-media
+      # Без этой переменной тесты склада и оплаты с БД молча пропускаются.
+      TEST_DATABASE_URL: postgresql+asyncpg://casetop:casetop@localhost:5432/casetop_test
     defaults:
       run:
         working-directory: backend
@@ -41,21 +53,14 @@ jobs:
         run: ruff check .
       - name: Format check (ruff)
         run: ruff format --check .
+      - name: Migrations (alembic)
+        run: alembic upgrade head
       - name: Tests (pytest)
-        env:
-          APP_ENV: ci
-          POSTGRES_HOST: localhost
-          POSTGRES_USER: casetop
-          POSTGRES_PASSWORD: casetop
-          POSTGRES_DB: casetop_test
-          REDIS_HOST: localhost
-          JWT_SECRET: ci_secret
         run: pytest -q
 
   frontend:
     name: Frontend (lint + build)
     runs-on: ubuntu-latest
-    if: ${{ hashFiles('frontend/package.json') != '' }}
     defaults:
       run:
         working-directory: frontend

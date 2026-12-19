@@ -36,9 +36,7 @@ async def register(
     disk_url: str | None = None,
 ) -> MediaAsset:
     """Создать или обновить запись реестра по local_url."""
-    existing = await session.scalar(
-        select(MediaAsset).where(MediaAsset.local_url == saved.url)
-    )
+    existing = await session.scalar(select(MediaAsset).where(MediaAsset.local_url == saved.url))
     now_archived = datetime.now(UTC) if disk_url else None
     if existing is not None:
         existing.storage_key = saved.storage_key

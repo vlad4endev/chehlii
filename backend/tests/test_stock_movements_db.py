@@ -37,11 +37,15 @@ async def world():
         await s.execute(delete(StockGroup))
         await s.execute(delete(Order))
         named = AdminUser(
-            email="anna@x.test", full_name="Анна", password_hash=hash_password("x" * 8),
+            email="anna@x.test",
+            full_name="Анна",
+            password_hash=hash_password("x" * 8),
             role=AdminRole.PRINTER,
         )
         unnamed = AdminUser(
-            email="boris@x.test", full_name=None, password_hash=hash_password("x" * 8),
+            email="boris@x.test",
+            full_name=None,
+            password_hash=hash_password("x" * 8),
             role=AdminRole.ADMIN,
         )
         s.add_all([named, unnamed])

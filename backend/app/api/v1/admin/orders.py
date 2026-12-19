@@ -516,7 +516,11 @@ async def sync_shipment(
         )
     try:
         result = await shipping_sync.sync_tracking(session, order)
-    except (cdek.CdekError, yandex_delivery.YandexDeliveryError, ozon_delivery.OzonDeliveryError) as e:
+    except (
+        cdek.CdekError,
+        yandex_delivery.YandexDeliveryError,
+        ozon_delivery.OzonDeliveryError,
+    ) as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
@@ -542,7 +546,11 @@ async def shipment_label(
     order, _, _ = await _load(session, order_id)
     try:
         pdf = await shipping_sync.fetch_label_pdf(session, order)
-    except (cdek.CdekError, yandex_delivery.YandexDeliveryError, ozon_delivery.OzonDeliveryError) as e:
+    except (
+        cdek.CdekError,
+        yandex_delivery.YandexDeliveryError,
+        ozon_delivery.OzonDeliveryError,
+    ) as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
@@ -626,15 +634,10 @@ async def change_status(
     forced = payload.force and user.role == AdminRole.ADMIN
     # Макетные статусы в обычном select скрыты; вручную (force) админ может
     # поставить, но клиенту сообщение не уйдёт — только через загрузку файла.
-    if (
-        not forced
-        and payload.status in MOCKUP_STATUSES
-        and payload.status != order.status
-    ):
+    if not forced and payload.status in MOCKUP_STATUSES and payload.status != order.status:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Статус макета ставится при загрузке файла («Загрузить и отправить»), "
-            "а не вручную.",
+            "Статус макета ставится при загрузке файла («Загрузить и отправить»), а не вручную.",
         )
     if (
         not forced
@@ -671,8 +674,7 @@ async def delete_order(
 
 
 _MOCKUP_DEFAULT_TEXT = (
-    "Дизайнер подготовил макет вашего чехла ✨\n"
-    "Подтвердите — или отправьте на доработку."
+    "Дизайнер подготовил макет вашего чехла ✨\nПодтвердите — или отправьте на доработку."
 )
 
 

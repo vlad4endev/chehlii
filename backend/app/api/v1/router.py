@@ -10,12 +10,12 @@ from fastapi import APIRouter, Depends
 
 from app.api.v1.admin.router import admin_router
 from app.api.v1.bot_messages import router as bot_messages_router
+from app.api.v1.brand import router as brand_router
 from app.api.v1.catalog import router as catalog_router
 from app.api.v1.clients import router as clients_router
 from app.api.v1.consult import router as consult_router
 from app.api.v1.delivery import router as delivery_router
 from app.api.v1.internal import require_internal
-from app.api.v1.brand import router as brand_router
 from app.api.v1.miniapp import router as miniapp_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.outbox import router as outbox_router
@@ -44,9 +44,7 @@ api_router.include_router(outbox_router, prefix="/outbox", tags=["outbox"], depe
 api_router.include_router(
     bot_messages_router, prefix="/bot-messages", tags=["bot-messages"], dependencies=_internal
 )
-api_router.include_router(
-    promo_router, prefix="/promo", tags=["promo"], dependencies=_internal
-)
+api_router.include_router(promo_router, prefix="/promo", tags=["promo"], dependencies=_internal)
 api_router.include_router(
     consult_router, prefix="/consult", tags=["consult"], dependencies=_internal
 )
