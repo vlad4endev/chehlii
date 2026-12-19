@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ApiError } from '../api'
 import {
@@ -11,6 +11,7 @@ import {
   updateDiscounts,
 } from '../clientsApi'
 import { StatLine, UserCell } from '../ui'
+import { useAutoRefresh } from '../useAutoRefresh'
 
 const CHANNEL_LABEL: Record<string, string> = { tg: 'Telegram', max: 'MAX', ycp: 'Яндекс' }
 const fmtDate = (iso: string | null) =>
@@ -56,22 +57,38 @@ export function Clients() {
   const [openContact, setOpenContact] = useState<Contact | null>(null)
   const [editId, setEditId] = useState<number | null>(null)
 
-  async function reload() {
-    setLoading(true)
-    setError(null)
+  // Поиск применяется по Enter; фоновое обновление берёт применённый, а не набираемый текст.
+  const [appliedQ, setAppliedQ] = useState('')
+  const requestSeq = useRef(0)
+
+  async function reload(silent = false) {
+    const seq = ++requestSeq.current
+    if (!silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
-      setItems(await fetchContacts(q.trim() || undefined))
+      const rows = await fetchContacts(appliedQ || undefined)
+      if (seq === requestSeq.current) {
+        setItems(rows)
+        setError(null)
+      }
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Не удалось загрузить клиентов')
+      if (!silent && seq === requestSeq.current) {
+        setError(e instanceof ApiError ? e.message : 'Не удалось загрузить клиентов')
+      }
     } finally {
-      setLoading(false)
+      if (!silent && seq === requestSeq.current) setLoading(false)
     }
   }
 
   useEffect(() => {
     reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [appliedQ])
+
+  // Новые клиенты из ботов появляются без F5. Пока открыта карточка клиента — не трогаем.
+  useAutoRefresh(() => reload(true), !loading && openContact == null && editId == null)
 
   return (
     <div>
@@ -84,7 +101,9 @@ export function Clients() {
           className="filters__search"
           onSubmit={(e) => {
             e.preventDefault()
-            reload()
+            const next = q.trim()
+            if (next === appliedQ) reload()
+            else setAppliedQ(next)
           }}
         >
           <input

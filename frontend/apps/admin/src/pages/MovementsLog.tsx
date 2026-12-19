@@ -36,6 +36,8 @@ const REVERSIBLE = new Set(['supply', 'defect_supplier', 'defect_print', 'defect
 interface Props {
   /** Меняется после каждой операции на складе — журнал подтягивает свежие записи. */
   refreshKey: number
+  /** Фоновое обновление: тихо перечитать первую страницу, если дальше не листали. */
+  pollKey?: number
   /** Отменять записи может только админ. */
   canReverse: boolean
   /** Вызывается после отмены — страница перечитывает остатки. */
@@ -43,7 +45,7 @@ interface Props {
 }
 
 /** Журнал движений: фильтры, «показать ещё», Excel. Фильтры живут здесь и не сбрасываются. */
-export function MovementsLog({ refreshKey, canReverse, onChanged }: Props) {
+export function MovementsLog({ refreshKey, pollKey = 0, canReverse, onChanged }: Props) {
   const [filters, setFilters] = useState<MovementFilters>({})
   const [model, setModel] = useState('') // поиск по названию применяется с задержкой
   const [items, setItems] = useState<StockMovement[]>([])
@@ -78,6 +80,25 @@ export function MovementsLog({ refreshKey, canReverse, onChanged }: Props) {
   useEffect(() => {
     void load(false, 0)
   }, [load, refreshKey])
+
+  // Тихо: без спиннера и без потери подгруженных страниц («Показать ещё» — опрос пропускаем).
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  useEffect(() => {
+    if (pollKey === 0 || itemsRef.current.length > PAGE) return
+    const id = ++request.current
+    fetchMovements(PAGE, 0, filters)
+      .then((page) => {
+        if (id !== request.current) return
+        setItems(page.items)
+        setTotal(page.total)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (id === request.current) setLoading(false)
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pollKey])
 
   // Поиск по модели — через 300 мс после последней буквы, чтобы не слать запрос на каждую.
   useEffect(() => {
