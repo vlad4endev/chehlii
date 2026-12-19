@@ -22,7 +22,9 @@ class CaseType(Base, TimestampMixin):
     cost: Mapped[float] = mapped_column(Numeric(12, 2), default=0)  # Себес
     margin: Mapped[float] = mapped_column(Numeric(12, 2), default=0)  # Маржа
     # Тип пластины для этого чехла (склад: plate silver|black). По умолчанию чёрная.
-    plate_type: Mapped[str | None] = mapped_column(String(16), default="black", server_default="black")
+    plate_type: Mapped[str | None] = mapped_column(
+        String(16), default="black", server_default="black"
+    )
 
     models: Mapped[list[CaseTypeModel]] = relationship(
         back_populates="case_type", cascade="all, delete-orphan"

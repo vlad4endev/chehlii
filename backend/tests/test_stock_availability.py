@@ -115,7 +115,7 @@ async def test_low_and_out_follow_threshold_and_only_sold_plates(world) -> None:
     await world.sells(B, "silver")
     await _put(world.session, "base", A, 10)
     await _put(world.session, "plate", A, 3, "black")  # = порогу 3 → мало
-    await _put(world.session, "base", B, 10)           # серебра нет → закончилось
+    await _put(world.session, "base", B, 10)  # серебра нет → закончилось
 
     data = await sa.availability(world.session)
 

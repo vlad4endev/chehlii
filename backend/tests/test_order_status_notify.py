@@ -154,9 +154,7 @@ def test_continue_after_paid_custom_wait_mockup():
             AsyncMock(return_value="Ждите макет"),
         ),
     ):
-        result = _run(
-            continue_after_paid(session, order, _client(), kind=PaymentKind.PREPAYMENT)
-        )
+        result = _run(continue_after_paid(session, order, _client(), kind=PaymentKind.PREPAYMENT))
     assert result == NotifyResult(True, "msg_008б")
     msg = session.add.call_args[0][0]
     assert msg.kind == "text"
@@ -178,9 +176,7 @@ def test_manual_delivered_offers_review():
         ) as enqueue,
     ):
         result = _run(
-            notify_after_manual_status(
-                session, order, OrderStatus.SHIPPED, OrderStatus.DELIVERED
-            )
+            notify_after_manual_status(session, order, OrderStatus.SHIPPED, OrderStatus.DELIVERED)
         )
     assert result.notified is True
     assert order.status == OrderStatus.REVIEW_OFFERED

@@ -42,9 +42,7 @@ admin_router.include_router(
 admin_router.include_router(tg_proxy_router, prefix="/tg-proxy", tags=["admin-tg-proxy"])
 admin_router.include_router(media_router, prefix="/media", tags=["admin-media"])
 admin_router.include_router(miniapp_router, prefix="/miniapp", tags=["admin-miniapp"])
-admin_router.include_router(
-    promo_settings_router, prefix="/promo-settings", tags=["admin-promo"]
-)
+admin_router.include_router(promo_settings_router, prefix="/promo-settings", tags=["admin-promo"])
 admin_router.include_router(trash_router, prefix="/trash", tags=["admin-trash"])
 admin_router.include_router(journeys_router, prefix="/journeys", tags=["admin-journeys"])
 admin_router.include_router(consult_router, prefix="/consult", tags=["admin-consult"])

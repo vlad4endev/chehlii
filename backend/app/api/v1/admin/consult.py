@@ -191,9 +191,7 @@ async def close_thread(thread_id: int, admin: AdminOnly, session: Session) -> Th
     row, client = await _load(session, thread_id)
     if client.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Клиент не найден")
-    await consult.close_with_notify(
-        session, thread=row, client=client, admin_user_id=admin.id
-    )
+    await consult.close_with_notify(session, thread=row, client=client, admin_user_id=admin.id)
     await session.commit()
     await session.refresh(row)
     return _thread_out(row, client)
@@ -267,9 +265,7 @@ async def reply(thread_id: int, body: ReplyIn, admin: AdminOnly, session: Sessio
 
 
 @router.post("/media")
-async def upload_reply_media(
-    file: UploadFile, _: AdminOnly, session: Session
-) -> dict[str, str]:
+async def upload_reply_media(file: UploadFile, _: AdminOnly, session: Session) -> dict[str, str]:
     data = await file.read()
     if not data:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустой файл.")
@@ -322,7 +318,9 @@ async def unread_count(_: AdminOnly, session: Session) -> dict:
     )
     waiting = int(
         await session.scalar(
-            select(func.count()).select_from(ConsultThread).where(
+            select(func.count())
+            .select_from(ConsultThread)
+            .where(
                 ConsultThread.status == ConsultStatus.OPEN,
                 ConsultThread.unread_admin > 0,
             )
