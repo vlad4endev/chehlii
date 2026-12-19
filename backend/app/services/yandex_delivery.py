@@ -231,20 +231,72 @@ def pick_geo_id(location: str, variants: list[dict]) -> int | None:
     return None
 
 
-def _point_matches_location(point: dict, location: str) -> bool:
-    query = _place_query(location)
-    if not query:
-        return True
-    hay = _place_query(f"{point.get('address') or ''} {point.get('name') or ''}")
-    tokens = [tok for tok in query.split() if len(tok) > 2 and not tok.isdigit()]
-    if tokens:
-        return all(tok in hay for tok in tokens)
-    return query in hay
+# Слова, по которым нельзя отличить один адрес от другого: «Большая Никитская улица» не должна
+# находить «Большую Черёмушкинскую улицу». Название города отсекаем по частоте (см. ниже).
+_GENERIC_WORDS = frozenset(
+    """
+    улица ул проспект пр-т просп переулок пер шоссе ш бульвар б-р площадь пл проезд
+    набережная наб аллея тупик линия тракт микрорайон мкр район р-н квартал кв
+    город гор поселок пос село деревня область обл край республика россия
+    дом корпус корп строение стр владение вл литера лит
+    большая большой большое малая малый малое новая новый новое старая старый старое
+    верхняя верхний нижняя нижний средняя средний
+    """.split()
+)
+# Слово есть в адресах большинства точек города — это сам город, а не улица.
+_COMMON_SHARE = 0.6
+_COMMON_MIN_POINTS = 3
 
 
-def _match_score(point: dict, location: str) -> int:
-    hay = _place_query(f"{point.get('address') or ''} {point.get('name') or ''}")
-    return sum(tok in hay for tok in _place_query(location).split() if len(tok) > 2)
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-zа-я0-9-]+", _place_query(text))
+
+
+def _stem(word: str) -> str:
+    # «Никитская» = «Никитской» = «Никитский»: падежи отличаются окончанием.
+    return word[:-2] if len(word) >= 6 else word
+
+
+def _point_words(point: dict) -> set[str]:
+    return set(_words(f"{point.get('address') or ''} {point.get('name') or ''}"))
+
+
+def _has_word(words: set[str], token: str) -> bool:
+    stem = _stem(token)
+    return any(w.startswith(stem) for w in words)
+
+
+def _distinctive_tokens(query: str, points: list[dict]) -> list[str]:
+    tokens = [
+        t
+        for t in dict.fromkeys(_words(query))
+        if len(t) > 2 and not t.isdigit() and t not in _GENERIC_WORDS
+    ]
+    if len(points) < _COMMON_MIN_POINTS:
+        return tokens
+    vocab = [_point_words(p) for p in points]
+    limit = _COMMON_SHARE * len(points)
+    return [t for t in tokens if sum(_has_word(v, t) for v in vocab) <= limit]
+
+
+def rank_by_address(points: list[dict], query: str) -> list[dict]:
+    """Без координат: точки, в адресе которых есть отличительные слова запроса.
+
+    Запрос из одного города («Казань») — список города как есть. Если улица из запроса
+    не встречается ни в одной точке — пусто: лучше честно сказать «не нашёл», чем
+    показать случайные «Большие … улицы» по всему городу.
+    """
+    tokens = _distinctive_tokens(query, points)
+    if not tokens:
+        return points
+    scored = []
+    for i, p in enumerate(points):
+        words = _point_words(p)
+        score = sum(_has_word(words, t) for t in tokens)
+        if score:
+            scored.append((-score, i, p))
+    scored.sort(key=lambda row: row[:2])
+    return [p for _, _, p in scored]
 
 
 def _distance_km(origin: tuple[float, float], point: dict) -> float:
@@ -277,6 +329,51 @@ def _map_pickup_point(p: dict) -> dict:
     }
 
 
+# «Рядом со мной»: квадрат ±~15 км вокруг клиента и не дальше 30 км по прямой.
+_NEARBY_LAT_DELTA = 0.15
+_NEARBY_MAX_KM = 30.0
+
+
+def _nearby_box(lat: float, lon: float) -> dict[str, dict[str, float]]:
+    lon_delta = _NEARBY_LAT_DELTA / max(math.cos(math.radians(lat)), 0.1)
+    return {
+        "latitude": {"from": lat - _NEARBY_LAT_DELTA, "to": lat + _NEARBY_LAT_DELTA},
+        "longitude": {"from": lon - lon_delta, "to": lon + lon_delta},
+    }
+
+
+def _nearest(points: list[dict], origin: tuple[float, float], limit: int) -> list[dict]:
+    """Список API не упорядочен — без сортировки «первые N» разбросаны по городу."""
+    ranked = sorted(((_distance_km(origin, p), p) for p in points), key=lambda row: row[0])
+    return [
+        {**p, "distance_km": round(km, 2) if math.isfinite(km) else None}
+        for km, p in ranked[:limit]
+    ]
+
+
+async def _points_near(
+    cfg: dict, base: dict[str, Any], origin: tuple[float, float], limit: int
+) -> list[dict]:
+    """Точки вокруг координат клиента, без города.
+
+    Если API не примет фильтр по координатам — пусто (бот спросит город); если
+    проигнорирует его — всё равно отсекаем дальние точки по расстоянию.
+    """
+    body = {**base, **_nearby_box(*origin)}
+    try:
+        data = await _request(cfg, "POST", "/api/b2b/platform/pickup-points/list", json=body)
+    except YandexDeliveryError as e:
+        log.warning("ПВЗ по координатам недоступны: %s", e)
+        return []
+    points = [_map_pickup_point(p) for p in data.get("points") or [] if p.get("id") is not None]
+    near = [
+        p
+        for p in _nearest(points, origin, len(points))
+        if p["distance_km"] is not None and p["distance_km"] <= _NEARBY_MAX_KM
+    ]
+    return near[:limit]
+
+
 async def pickup_points(
     cfg: dict,
     *,
@@ -284,34 +381,37 @@ async def pickup_points(
     geo_id: int | None = None,
     limit: int = 50,
     dropoff: bool = False,
+    latitude: float | None = None,
+    longitude: float | None = None,
 ) -> list[dict]:
     """ПВЗ города. Пустое тело API = вся Россия — без geo_id так не запрашиваем.
 
     `dropoff=True` — точки, куда отправитель (юрлицо/ИП) сам сдаёт посылки: их id идёт в
     `source.platform_station` вместо склада, тогда график забора в ЛК не нужен.
+    `latitude`/`longitude` — геопозиция клиента: ближайшие точки по расстоянию
+    (без `location` — вокруг этой точки, с `location` — внутри названного города).
     """
     query = (location or "").strip()
+    base: dict[str, Any] = {"available_for_dropoff": True} if dropoff else {"type": "pickup_point"}
+    sent = (latitude, longitude) if latitude is not None and longitude is not None else None
     resolved = _geo_id_value(geo_id)
+    if sent and not query and resolved is None:
+        return await _points_near(cfg, base, sent, limit)
     if resolved is None and query:
         resolved = await detect_geo_id(cfg, query)
     if query and resolved is None:
         return []
-    body: dict[str, Any] = {"available_for_dropoff": True} if dropoff else {"type": "pickup_point"}
+    body = dict(base)
     if resolved is not None:
         body["geo_id"] = resolved
     data = await _request(cfg, "POST", "/api/b2b/platform/pickup-points/list", json=body)
     points = [_map_pickup_point(p) for p in data.get("points") or [] if p.get("id") is not None]
+    origin = sent or (await _try_geocode(cfg, query) if query else None)
+    if origin:
+        return _nearest(points, origin, limit)
     if not query:
         return points[:limit]
-    origin = await _try_geocode(cfg, query)
-    if origin:
-        # Список API не упорядочен — без сортировки «первые N» разбросаны по городу.
-        points.sort(key=lambda p: _distance_km(origin, p))
-        return points[:limit]
-    matched = [p for p in points if _point_matches_location(p, query)]
-    points = matched or points
-    points.sort(key=lambda p: -_match_score(p, query))
-    return points[:limit]
+    return rank_by_address(points, query)[:limit]
 
 
 async def geocode(apikey: str, address: str) -> tuple[float, float]:

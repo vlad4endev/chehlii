@@ -63,6 +63,7 @@ from bots.max.keyboards import (
     delivery_points_kb,
     delivery_service_kb,
     delivery_start_kb,
+    location_request_kb,
     main_menu_kb,
     materials_confirm_kb,
     materials_files_done_kb,
@@ -267,6 +268,7 @@ async def _start_delivery(
         delivery_mode=None,
         delivery_city=None,
         delivery_points=[],
+        delivery_origin=None,
         delivery_service=services[0] if len(services) == 1 else None,
     )
 
@@ -1182,13 +1184,17 @@ async def on_delivery_cb(event: MessageCallback, context: BaseContext) -> None:
             delivery_mode=action,
             delivery_service=service,
             delivery_points=[],
+            delivery_origin=None,
         )
+        await event.answer()
+        if action == "pvz" and delivery.supports_nearby(service):
+            await _replace(event, delivery.pvz_prompt(service), [location_request_kb(order_id)])
+            return
         hint = (
             delivery.pvz_prompt(service)
             if action == "pvz"
             else "Напишите город или индекс для курьера."
         )
-        await event.answer()
         await _replace(event, hint)
         return
     if action == "n" and len(parts) >= 4:
@@ -1207,27 +1213,71 @@ async def on_delivery_cb(event: MessageCallback, context: BaseContext) -> None:
     await event.answer()
 
 
+def _sent_location(event: MessageCreated) -> tuple[float, float] | None:
+    """Координаты из вложения-геопозиции MAX (кнопка «Отправить геопозицию»)."""
+    for att in event.message.body.attachments or []:
+        lat, lon = getattr(att, "latitude", None), getattr(att, "longitude", None)
+        if lat is not None and lon is not None:
+            return float(lat), float(lon)
+    return None
+
+
 @router.message_created(OrderFlow.delivery_city)
 async def on_delivery_city(event: MessageCreated, context: BaseContext) -> None:
+    data = await context.get_data()
+    sent = _sent_location(event)
+    if sent:
+        await _on_delivery_location(event, context, data, sent)
+        return
     city = (event.message.body.text or "").strip()
-    chat_id = event.message.recipient.chat_id
     if not city:
         await event.message.answer("Напишите город или индекс.")
         return
-    data = await context.get_data()
-    mode = data.get("delivery_mode")
-    order_id = int(data["order_id"])
-    if mode == "door":
+    if data.get("delivery_mode") == "door":
         await context.update_data(delivery_city=city)
         await context.set_state(OrderFlow.delivery_address)
         await event.message.answer("Напишите улицу, дом и квартиру.")
         return
+    origin = data.get("delivery_origin") or {}
+    await _search_points(event, context, city, origin.get("lat"), origin.get("lon"))
+
+
+async def _on_delivery_location(
+    event: MessageCreated, context: BaseContext, data: dict, sent: tuple[float, float]
+) -> None:
+    service = await delivery.resolve_service(data.get("delivery_service"))
+    door = data.get("delivery_mode") == "door"
+    if door or not delivery.supports_nearby(service):
+        await event.message.answer(delivery.location_unsupported_text(door=door))
+        return
+    await context.set_state(OrderFlow.delivery_city)
+    await event.message.answer(delivery.SEARCHING_TEXT)
+    await _search_points(event, context, None, *sent)
+
+
+async def _search_points(
+    event: MessageCreated,
+    context: BaseContext,
+    city: str | None,
+    lat: float | None = None,
+    lon: float | None = None,
+) -> None:
+    """ПВЗ по городу/адресу и (или) геопозиции клиента → список с кнопками-номерами."""
+    chat_id = event.message.recipient.chat_id
+    data = await context.get_data()
+    order_id = int(data["order_id"])
     service = await delivery.resolve_service(data.get("delivery_service"))
     try:
-        points = await delivery.pickup_points(city, service)
+        points = await delivery.pickup_points(city, service, latitude=lat, longitude=lon)
     except Exception as e:  # noqa: BLE001
         await event.message.answer(delivery.api_error(e))
         return
+    if not points and city is None:
+        # Рядом ничего (или API не ищет по координатам) — уточняем город, координаты храним.
+        await context.update_data(delivery_origin={"lat": lat, "lon": lon})
+        await event.message.answer(delivery.nearby_need_city_text(service))
+        return
+    await context.update_data(delivery_origin=None)
     if not points:
         await event.bot.send_message(
             chat_id=chat_id,
@@ -1270,7 +1320,7 @@ async def on_delivery_address(event: MessageCreated, context: BaseContext) -> No
 async def on_delivery_pvz_text(event: MessageCreated, context: BaseContext) -> None:
     text = (event.message.body.text or "").strip()
     points = (await context.get_data()).get("delivery_points") or []
-    if text.isdigit():
+    if text.isdigit() and not _sent_location(event):
         idx = int(text) - 1
         if 0 <= idx < len(points):
             await _quote_point(event.bot, event.message.recipient.chat_id, context, points[idx])

@@ -12,6 +12,7 @@ from aiogram.types import (
     WebAppInfo,
 )
 
+from bots.core import delivery
 from bots.core.config import settings
 from bots.core.payments import PayButton
 
@@ -179,6 +180,20 @@ def delivery_mode_kb(order_id: int, service: str | None = None) -> InlineKeyboar
             )
         )
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def location_request_kb() -> ReplyKeyboardMarkup:
+    """Кнопка «Отправить геопозицию» — ближайшие ПВЗ без ввода адреса.
+
+    Inline-кнопки так не умеют: запрос геопозиции есть только у reply-клавиатуры.
+    После поиска возвращаем главное меню (см. handlers._search_points).
+    """
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=delivery.BTN_LOCATION, request_location=True)]],
+        resize_keyboard=True,
+        one_time_keyboard=True,
+        input_field_placeholder="Или напишите город и улицу",
+    )
 
 
 def delivery_points_kb(

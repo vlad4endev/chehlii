@@ -21,6 +21,10 @@ NEEDS_CHECKOUT = frozenset(
 
 SERVICE_LABELS = {"cdek": "СДЭК", "yandex": "Яндекс Доставка", "ozon": "Ozon Доставка"}
 PVZ_ONLY = frozenset({"ozon"})
+# Ближайшие ПВЗ по геопозиции умеет искать только Яндекс (СДЭК и Ozon — по городу).
+NEARBY_SERVICES = frozenset({"yandex"})
+BTN_LOCATION = "📍 Отправить геопозицию"
+SEARCHING_TEXT = "🔎 Ищу пункты выдачи…"
 
 _STATUS_RU = {
     "postpayment_paid": "оплачен — оформите доставку",
@@ -103,17 +107,56 @@ def quote_text(quote: dict) -> str:
     return f"Доставка {name} — {cost} ₽. {period.strip()}{where}".strip()
 
 
-def points_text(city: str, points: list[dict], service: str = "cdek") -> str:
+def supports_nearby(service: str | None) -> bool:
+    return (service or "") in NEARBY_SERVICES
+
+
+def format_distance(km: float | None) -> str:
+    if km is None:
+        return ""
+    if km < 1:
+        return f"{max(10, round(km * 1000 / 10) * 10)} м"
+    return f"{km:.1f} км".replace(".", ",")
+
+
+def points_text(city: str | None, points: list[dict], service: str = "cdek") -> str:
+    """`city=None` — список по геопозиции клиента («рядом с вами»)."""
     name = service_label(service)
-    lines = [f"Пункты выдачи {name} в «{city}». Нажмите номер:"]
+    if city:
+        lines = [f"Пункты выдачи {name} в «{city}». Нажмите номер:"]
+    else:
+        lines = [f"Ближайшие к вам пункты выдачи {name}. Нажмите номер:"]
     for i, p in enumerate(points[:8], start=1):
         addr = p.get("address") or p.get("name") or p.get("id") or "ПВЗ"
-        lines.append(f"{i}. {addr}")
+        dist = format_distance(p.get("distance_km"))
+        lines.append(f"{i}. {addr} — {dist}" if dist else f"{i}. {addr}")
     return "\n".join(lines)
+
+
+def nearby_need_city_text(service: str = "yandex") -> str:
+    return (
+        f"Рядом с вашей геопозицией не нашёл пунктов выдачи {service_label(service)}. "
+        "Напишите город — покажу ближайшие к вам пункты в нём."
+    )
+
+
+def location_unsupported_text(*, door: bool = False) -> str:
+    if door:
+        return "Для курьера напишите город, затем улицу, дом и квартиру."
+    return (
+        "Поиск по геопозиции работает только для Яндекс Доставки. "
+        "Напишите город или индекс."
+    )
 
 
 def empty_points_text(service: str = "cdek") -> str:
     name = service_label(service)
+    if supports_nearby(service):
+        return (
+            f"По этому адресу не нашёл пунктов выдачи {name}. "
+            "Напишите город и улицу по-другому (например, «Москва, Тверская») "
+            "или нажмите «📦 Пункт выдачи» и отправьте геопозицию — покажу ближайшие."
+        )
     if not has_door(service):
         return (
             f"В этом городе нет пунктов выдачи {name}. "
@@ -126,17 +169,26 @@ def empty_points_text(service: str = "cdek") -> str:
 
 
 def pvz_prompt(service: str) -> str:
-    if service == "yandex":
+    if supports_nearby(service):
         return (
-            "Напишите город и район (или улицу), где удобно забрать заказ — "
-            "покажу ближайшие пункты."
+            f"Где удобно забрать заказ? Нажмите «{BTN_LOCATION}» — покажу ближайшие "
+            "пункты выдачи. Или напишите город и улицу, например «Москва, Тверская 7»."
         )
     return "Напишите город или индекс, где заберёте заказ."
 
 
-async def pickup_points(city: str, service: str = "cdek") -> list[dict]:
+async def pickup_points(
+    city: str | None,
+    service: str = "cdek",
+    *,
+    latitude: float | None = None,
+    longitude: float | None = None,
+) -> list[dict]:
+    """`latitude`/`longitude` — геопозиция клиента (только для NEARBY_SERVICES)."""
     if service == "yandex":
-        return await backend.yandex_pickup_points(city, limit=8)
+        return await backend.yandex_pickup_points(
+            city, limit=8, latitude=latitude, longitude=longitude
+        )
     if service == "ozon":
         return await backend.ozon_pickup_points(city, limit=8)
     return await backend.cdek_pickup_points(city, limit=8)

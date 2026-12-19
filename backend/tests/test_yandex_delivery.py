@@ -43,10 +43,42 @@ def test_pick_geo_id_prefers_matching_city():
     assert yd.pick_geo_id("Владивосток", variants) is None
 
 
-def test_point_matches_location_keeps_city():
+def test_rank_by_address_keeps_city():
     kazan = {"address": "Казань, Баумана 1", "name": "ПВЗ"}
-    assert yd._point_matches_location(kazan, "Казань")
-    assert not yd._point_matches_location(kazan, "Томилино")
+    assert yd.rank_by_address([kazan], "Казань") == [kazan]
+    assert yd.rank_by_address([kazan], "Томилино") == []
+
+
+def _moscow(*streets: str) -> list[dict]:
+    return [{"id": s, "address": f"Москва Большая {s} улица 1", "name": None} for s in streets]
+
+
+def test_rank_by_address_ignores_generic_words():
+    # Реальный случай: «Большая Никитская улица» давала «Большие Черёмушкинские/Пионерские…».
+    points = _moscow("Черёмушкинская", "Пионерская", "Филёвская", "Почтовая") + [
+        {"id": "nik", "address": "Москва, улица Большая Никитская, 22", "name": None},
+        {"id": "nik2", "address": "Москва, Малая Никитская улица, 4", "name": None},
+    ]
+    ranked = yd.rank_by_address(points, "Москва, Большая Никитская улица")
+    assert {p["id"] for p in ranked} == {"nik", "nik2"}
+
+
+def test_rank_by_address_matches_other_case_endings():
+    points = _moscow("Почтовая", "Филёвская", "Пионерская") + [
+        {"id": "nik", "address": "Москва, Большая Никитская улица, 22", "name": None},
+    ]
+    ranked = yd.rank_by_address(points, "Москва, на Большой Никитской")
+    assert [p["id"] for p in ranked] == ["nik"]
+
+
+def test_rank_by_address_unknown_street_is_empty_not_random():
+    points = _moscow("Черёмушкинская", "Пионерская", "Филёвская", "Почтовая")
+    assert yd.rank_by_address(points, "Москва, Большая Никитская улица") == []
+
+
+def test_rank_by_address_city_only_keeps_whole_list():
+    points = _moscow("Черёмушкинская", "Пионерская", "Филёвская")
+    assert yd.rank_by_address(points, "Москва") == points
 
 
 def test_prices_are_sent_in_kopecks():
@@ -681,3 +713,73 @@ async def test_dropoff_points_ask_api_for_dropoff_not_pickup_type(monkeypatch):
     points = await yd.pickup_points(CFG, location="Москва", limit=5, dropoff=True)
     assert seen["body"] == {"available_for_dropoff": True, "geo_id": 213}
     assert [p["id"] for p in points] == ["drop-1"]
+
+
+def _pt(pid: str, lat: float, lon: float) -> dict:
+    return {
+        "id": pid,
+        "address": {"full_address": f"Москва, {pid}"},
+        "position": {"latitude": lat, "longitude": lon},
+    }
+
+
+def _recording_client(monkeypatch, points_resp: _FakeResponse, seen: list):
+    class Client:
+        def __init__(self, *a, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def request(self, method, url, **kw):
+            seen.append((url.rsplit("/platform", 1)[-1], kw.get("json")))
+            if url.endswith("/location/detect"):
+                return _FakeResponse(200, {"variants": [{"geo_id": 213, "address": "Москва"}]})
+            if url.endswith("/pickup-points/list"):
+                return points_resp
+            raise AssertionError(url)
+
+    monkeypatch.setattr(yd.httpx, "AsyncClient", Client)
+
+
+async def test_pickup_points_near_client_location_without_city(monkeypatch):
+    seen: list = []
+    resp = _FakeResponse(
+        200,
+        {"points": [_pt("far", 59.93, 30.31), _pt("mid", 55.76, 37.64), _pt("near", 55.757, 37.6)]},
+    )
+    _recording_client(monkeypatch, resp, seen)
+    points = await yd.pickup_points(CFG, latitude=55.7568, longitude=37.6004, limit=8)
+    # Город не угадываем: geo_id не нужен, фильтр — квадрат вокруг клиента.
+    assert [path for path, _ in seen] == ["/pickup-points/list"]
+    body = seen[0][1]
+    assert body["type"] == "pickup_point"
+    assert body["latitude"]["from"] < 55.7568 < body["latitude"]["to"]
+    assert body["longitude"]["from"] < 37.6004 < body["longitude"]["to"]
+    # Петербург отсечён по расстоянию, даже если API проигнорирует фильтр.
+    assert [p["id"] for p in points] == ["near", "mid"]
+    assert points[0]["distance_km"] < 0.1
+
+
+async def test_pickup_points_near_location_api_refusal_is_empty(monkeypatch):
+    seen: list = []
+    _recording_client(monkeypatch, _FakeResponse(400, text='{"message":"bad field"}'), seen)
+    assert await yd.pickup_points(CFG, latitude=55.75, longitude=37.6, limit=8) == []
+
+
+async def test_pickup_points_location_with_city_sorts_by_sent_coordinates(monkeypatch):
+    seen: list = []
+    resp = _FakeResponse(200, {"points": [_pt("far", 55.9, 37.9), _pt("near", 55.75, 37.62)]})
+    _recording_client(monkeypatch, resp, seen)
+
+    async def no_geocoder(apikey, address):
+        raise AssertionError("координаты уже есть — Геокодер не нужен")
+
+    monkeypatch.setattr(yd, "geocode", no_geocoder)
+    cfg = {**CFG, "geocoder_apikey": "11111111-2222-3333-4444-555555555555"}
+    points = await yd.pickup_points(cfg, location="Москва", latitude=55.75, longitude=37.62)
+    assert seen[-1][1] == {"type": "pickup_point", "geo_id": 213}
+    assert [p["id"] for p in points] == ["near", "far"]
