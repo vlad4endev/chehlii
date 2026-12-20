@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { ApiError, apiGet, apiSend, apiUpload, mediaUrl } from '../api'
+import { type PortfolioItem, fetchPortfolio, savePortfolio } from '../catalogApi'
 import { BotTexts } from './BotTexts'
+import { PhotoUpload } from './PhotoUpload'
 import { LogoPanel } from './LogoSettings'
 import { IntegrationsPanel } from './Integrations'
 import { ProxyPanel } from './ProxySettings'
@@ -41,7 +43,12 @@ export function Settings() {
       {tab === 'proxy' && <ProxyPanel />}
       {tab === 'bots' && <BotTexts embedded />}
       {tab === 'promo' && <PromoPanel />}
-      {tab === 'miniapp' && <MiniappPanel />}
+      {tab === 'miniapp' && (
+        <>
+          <MiniappPanel />
+          <PortfolioPanel />
+        </>
+      )}
       {tab === 'logo' && <LogoPanel />}
     </div>
   )
@@ -239,7 +246,7 @@ function MiniappPanel() {
     <div className="card">
       <div className="card__head">
         <span className="card__title">Главная картинка мини-приложения</span>
-        <span className="card__hint">Первый экран лендинга / «Зачем вам»</span>
+        <span className="card__hint">Первый экран лендинга</span>
       </div>
 
       <div className="field">
@@ -300,6 +307,132 @@ function MiniappPanel() {
       </div>
 
       {error && <div className="login__error">{error}</div>}
+
+      <div className="intcard__foot">
+        {saved && <span className="badge badge--green">Сохранено</span>}
+        <button className="btn btn--primary btn--sm" onClick={save} disabled={saving}>
+          {saving ? 'Сохраняем…' : 'Сохранить'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// Галерея «Что мы делаем» на странице «Свой принт». В мини-приложение уходят только работы
+// с отметкой о разрешении клиента; порядок здесь = порядок там (первые 4 видны сразу).
+function PortfolioPanel() {
+  const [items, setItems] = useState<PortfolioItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetchPortfolio()
+      .then(setItems)
+      .catch((e) => setError(e instanceof ApiError ? e.message : 'Не удалось загрузить галерею'))
+      .finally(() => setLoading(false))
+  }, [])
+
+  function change(next: PortfolioItem[]) {
+    setItems(next)
+    setSaved(false)
+  }
+  const update = (i: number, patch: Partial<PortfolioItem>) =>
+    change(items.map((it, j) => (j === i ? { ...it, ...patch } : it)))
+  function move(i: number, delta: number) {
+    const j = i + delta
+    if (j < 0 || j >= items.length) return
+    const next = [...items]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    change(next)
+  }
+
+  async function save() {
+    setSaving(true)
+    setError(null)
+    try {
+      // Работа без фото бессмысленна — такие строки не сохраняем.
+      const clean = items.filter((it) => it.image_url)
+      setItems(await savePortfolio(clean))
+      setSaved(true)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Не удалось сохранить')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) return <div className="empty">Загрузка…</div>
+  const published = items.filter((it) => it.client_consent && it.image_url).length
+
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <div className="card__head">
+        <span className="card__title">Галерея «Что мы делаем»</span>
+        <span className="card__hint">
+          Страница «Свой принт» · опубликовано {published} из {items.length}
+        </span>
+      </div>
+      <div className="field__hint" style={{ marginBottom: 12 }}>
+        Фото выполненных заказов: чехол по центру, подпись — коротко об идее. Отметьте разрешение
+        клиента — без него фото в мини-приложении не показывается.
+      </div>
+
+      <ul className="portfolio">
+        {items.map((it, i) => (
+          <li className="portfolio__row" key={i}>
+            <PhotoUpload url={it.image_url || null} onChange={(url) => update(i, { image_url: url ?? '' })} size="cover" />
+            <div className="portfolio__fields">
+              <input
+                className="input"
+                value={it.caption}
+                maxLength={80}
+                placeholder="Например: Фото вдвоём"
+                aria-label="Подпись к фото"
+                onChange={(e) => update(i, { caption: e.target.value })}
+              />
+              <label className="field field--check">
+                <input
+                  type="checkbox"
+                  checked={it.client_consent}
+                  onChange={(e) => update(i, { client_consent: e.target.checked })}
+                />
+                <span>Клиент разрешил публикацию</span>
+              </label>
+            </div>
+            <div className="portfolio__actions">
+              <button className="btn btn--ghost btn--sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Выше">
+                ↑
+              </button>
+              <button
+                className="btn btn--ghost btn--sm"
+                onClick={() => move(i, 1)}
+                disabled={i === items.length - 1}
+                aria-label="Ниже"
+              >
+                ↓
+              </button>
+              <button className="linkbtn linkbtn--danger" onClick={() => change(items.filter((_, j) => j !== i))}>
+                Удалить
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <button
+        className="btn btn--ghost btn--sm"
+        onClick={() => change([...items, { image_url: '', caption: '', client_consent: false }])}
+      >
+        + Добавить работу
+      </button>
+
+      {error && (
+        <div className="login__error" role="alert">
+          {error}
+        </div>
+      )}
 
       <div className="intcard__foot">
         {saved && <span className="badge badge--green">Сохранено</span>}

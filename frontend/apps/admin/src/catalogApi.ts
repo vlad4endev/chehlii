@@ -18,6 +18,7 @@ export interface CaseTypeAdmin {
   client_price: number
   is_active: boolean
   plate_type: 'silver' | 'black' | null
+  collection_id: number | null
   orders_count: number
   models: ModelAvailability[]
 }
@@ -31,6 +32,7 @@ export interface CaseTypeInput {
   margin: number
   is_active: boolean
   plate_type: 'silver' | 'black'
+  collection_id: number | null
   models: ModelAvailability[]
 }
 
@@ -68,3 +70,38 @@ export const createCaseType = (body: CaseTypeInput) =>
 export const updateCaseType = (id: number, body: CaseTypeInput) =>
   apiSend<CaseTypeAdmin>('PATCH', `/admin/case-types/${id}`, body)
 export const deleteCaseType = (id: number) => apiSend<void>('DELETE', `/admin/case-types/${id}`)
+
+// ── Коллекции готовых дизайнов (лента «Коллекции» в каталоге мини-приложения) ──
+export interface CollectionAdmin {
+  id: number
+  name: string
+  cover_url: string | null
+  sort_order: number
+  is_active: boolean
+  designs_count: number
+}
+
+export interface CollectionInput {
+  name: string
+  cover_url: string | null
+  sort_order: number
+  is_active: boolean
+}
+
+export const fetchCollections = () => apiGet<CollectionAdmin[]>('/admin/collections')
+export const createCollection = (body: CollectionInput) =>
+  apiSend<CollectionAdmin>('POST', '/admin/collections', body)
+export const updateCollection = (id: number, body: CollectionInput) =>
+  apiSend<CollectionAdmin>('PATCH', `/admin/collections/${id}`, body)
+export const deleteCollection = (id: number) => apiSend<void>('DELETE', `/admin/collections/${id}`)
+
+// ── Галерея «Что мы делаем» на странице «Свой принт» ──
+export interface PortfolioItem {
+  image_url: string
+  caption: string
+  client_consent: boolean // клиент разрешил публикацию — без этого фото в мини-приложение не уйдёт
+}
+
+export const fetchPortfolio = () => apiGet<PortfolioItem[]>('/admin/miniapp/portfolio')
+export const savePortfolio = (items: PortfolioItem[]) =>
+  apiSend<PortfolioItem[]>('PUT', '/admin/miniapp/portfolio', { items })
