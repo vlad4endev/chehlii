@@ -28,7 +28,7 @@ from maxapi.types import (
 )
 from maxapi.types.input_media import InputMediaBuffer
 
-from bots.core import consult, delivery, payments, resume, review
+from bots.core import consult, delivery, draft, payments, resume, review
 from bots.core.backend import backend
 from bots.core.config import settings
 from bots.core.fetch_media import fetch_bytes
@@ -38,9 +38,7 @@ from bots.core.promo import MAX_PROMO_ATTEMPTS, looks_like_promo_code
 from bots.core.texts import texts
 from bots.max.chat_map import remember_async
 from bots.max.keyboards import (
-    CB_CANCEL,
     CB_CATALOG,
-    CB_CONFIRM,
     CB_DELIVERIES,
     CB_DISCOUNT,
     CB_HELP,
@@ -399,7 +397,7 @@ async def _show_order_confirm(bot, chat_id: int, order_id: int, client_id: int, 
                 price=_fmt_price(order["client_price"]),
             )
         ),
-        attachments=[confirm_kb()],
+        attachments=[confirm_kb(order["id"])],
     )
     await backend.mark_journey(client_id, "msg_005аб")
     if paused:
@@ -648,29 +646,61 @@ async def on_phone_retry(event: MessageCallback, context: BaseContext) -> None:
 
 
 # ── Подтверждение заказа ───────────────────────────────
-@router.message_callback(F.callback.payload == CB_CONFIRM)
+def _state_order_id(data: dict) -> int | None:
+    try:
+        return int(data["order_id"]) if data.get("order_id") else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def _button_order_id(
+    event: MessageCallback, data: dict, client_id: int
+) -> int | None | bool:
+    """Номер заказа из кнопки, иначе из диалога. False — чужой или завершённый заказ."""
+    from_button = draft.order_id_in(event.callback.payload)
+    current = _state_order_id(data)
+    if from_button is None or from_button == current:
+        return current
+    if not await draft.owned(client_id, from_button):
+        return False
+    return from_button
+
+
+@router.message_callback(F.callback.payload.func(draft.is_confirm))
 async def on_confirm(event: MessageCallback, context: BaseContext) -> None:
     data = await context.get_data()
-    order_id = data.get("order_id")
-    # is_custom берём из заказа, а не только из FSM: после рестарта
-    # контекст мог быть пуст → иначе кастом уходит без материалов.
-    is_custom = bool(data.get("is_custom", False))
-    if order_id:
-        try:
-            order = await backend.get_order(int(order_id))
-            if order is not None:
-                is_custom = bool(order.get("is_custom", is_custom))
-                await context.update_data(is_custom=is_custom, order_id=int(order_id))
-        except Exception:  # noqa: BLE001
-            logging.warning("max: не удалось перечитать заказ #%s", order_id, exc_info=True)
+    u = event.callback.user
+    client = await backend.upsert_client(CHANNEL, str(u.user_id), nickname=u.username)
+    order_id = await _button_order_id(event, data, client["id"])
+    if order_id is False:
+        await event.answer(notification="Этот заказ уже не в работе")
+        return
     if not order_id:
         await event.answer(notification="Сессия истекла")
         await context.clear()
         await _replace_menu(event, "Выберите чехол в каталоге ещё раз.")
         return
+    # Черновик → заказ: только теперь он появляется в CRM.
+    res = await draft.confirm(int(order_id))
+    if res.cancelled_text:
+        await event.answer()
+        if _state_order_id(data) == int(order_id):
+            await context.clear()
+        await _replace_menu(event, res.cancelled_text)
+        return
+    # is_custom берём из заказа, а не только из FSM: после рестарта
+    # контекст мог быть пуст → иначе кастом уходит без материалов.
+    is_custom = bool(data.get("is_custom", False))
+    order = res.order
+    if order is None:
+        try:
+            order = await backend.get_order(int(order_id))
+        except Exception:  # noqa: BLE001
+            logging.warning("max: не удалось перечитать заказ #%s", order_id, exc_info=True)
+    if order is not None:
+        is_custom = bool(order.get("is_custom", is_custom))
+    await context.update_data(is_custom=is_custom, order_id=int(order_id))
     await event.answer(notification="Принято ✅")
-    u = event.callback.user
-    client = await backend.upsert_client(CHANNEL, str(u.user_id), nickname=u.username)
     if is_custom:
         await context.set_state(OrderFlow.waiting_materials)
         await context.update_data(materials_text="", materials_files=[])
@@ -691,11 +721,26 @@ async def on_confirm(event: MessageCallback, context: BaseContext) -> None:
     await backend.mark_journey(client["id"], code)
 
 
-@router.message_callback(F.callback.payload == CB_CANCEL)
+@router.message_callback(F.callback.payload.func(draft.is_cancel))
 async def on_cancel(event: MessageCallback, context: BaseContext) -> None:
-    await context.clear()
-    await event.answer(notification="Заказ отменён")
-    await _replace_menu(event, "Вы в главном меню.")
+    """«Назад» до подтверждения: черновик отменяется в базе и в CRM не попадёт."""
+    data = await context.get_data()
+    u = event.callback.user
+    client = await backend.upsert_client(CHANNEL, str(u.user_id), nickname=u.username)
+    order_id = await _button_order_id(event, data, client["id"])
+    if order_id is False:
+        await event.answer(notification="Этот заказ уже не в работе")
+        return
+    if not order_id:
+        await context.clear()
+        await event.answer()
+        await _replace_menu(event, "Вы в главном меню.")
+        return
+    reset, text = await draft.cancel_text(int(order_id))
+    if reset and _state_order_id(data) == int(order_id):
+        await context.clear()
+    await event.answer(notification="Заказ отменён" if reset else None)
+    await _replace_menu(event, text)
 
 
 # ── Пункты меню ────────────────────────────────────────

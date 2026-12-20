@@ -12,7 +12,7 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-from bots.core import delivery, resume
+from bots.core import delivery, draft, resume
 from bots.core.config import settings
 from bots.core.payments import PayButton
 
@@ -81,12 +81,14 @@ def phone_confirm_kb() -> InlineKeyboardMarkup:
     )
 
 
-def confirm_kb() -> InlineKeyboardMarkup:
+def confirm_kb(order_id: int | None = None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="✅ Подтвердить", callback_data="order:confirm"),
-                InlineKeyboardButton(text="↩️ Назад", callback_data="order:cancel"),
+                InlineKeyboardButton(
+                    text="✅ Подтвердить", callback_data=draft.confirm_data(order_id)
+                ),
+                InlineKeyboardButton(text="↩️ Назад", callback_data=draft.cancel_data(order_id)),
             ]
         ]
     )
