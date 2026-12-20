@@ -723,7 +723,7 @@ async def on_confirm(event: MessageCallback, context: BaseContext) -> None:
 
 @router.message_callback(F.callback.payload.func(draft.is_cancel))
 async def on_cancel(event: MessageCallback, context: BaseContext) -> None:
-    """«Назад» до подтверждения: черновик отменяется в базе и в CRM не попадёт."""
+    """«Отменить» до подтверждения: черновик отменяется в базе и в CRM не попадёт."""
     data = await context.get_data()
     u = event.callback.user
     client = await backend.upsert_client(CHANNEL, str(u.user_id), nickname=u.username)

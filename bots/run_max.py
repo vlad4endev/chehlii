@@ -44,6 +44,7 @@ from bots.max.keyboards import (
 from bots.max.pending_fsm import PendingFsmMiddleware, apply_pending_fsm
 from bots.max.promo_guard import PromoStateGuard
 from bots.max.states import OrderFlow
+from bots.max.texts_refresh import TextsRefreshMiddleware
 
 _MAX_STATE = {
     STATE_WAITING_CONTACT: OrderFlow.waiting_contact,
@@ -260,6 +261,7 @@ async def main() -> None:
         key_prefix="maxbot",
     )
     dp.include_routers(router)
+    dp.register_outer_middleware(TextsRefreshMiddleware())
     dp.register_outer_middleware(PendingFsmMiddleware())
     dp.register_outer_middleware(PromoStateGuard())
     dp.register_outer_middleware(HumanChatGuard(relay_human_chat))

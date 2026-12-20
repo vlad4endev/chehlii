@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 from bots.core.backend import backend
 
 # Как часто бот перечитывает тексты из CRM. Раньше они грузились один раз при запуске,
 # и правки в админке не доходили до клиентов до перезапуска бота.
 REFRESH_SECONDS = 30.0
+# Перед ответом клиенту тексты перечитываются, если с прошлой загрузки прошло больше этого.
+# Иначе правка в CRM ждала бы фоновый цикл, а на старом процессе бота не доходила вовсе.
+FRESH_TTL_SEC = 3.0
 
 DEFAULTS: dict[str, str] = {
     "msg_001": "Привет! Это бот для заказа индивидуальных чехлов.",
@@ -55,9 +59,25 @@ class Texts:
     def __init__(self) -> None:
         self._messages: dict[str, str] = {}
         self._meta: dict[str, dict] = {}
+        self._checked_at = 0.0
+        self._lock = asyncio.Lock()
 
     async def load(self) -> bool:
         """Перечитать тексты из backend. При сбое остаются последние загруженные."""
+        async with self._lock:
+            return await self._load_unlocked()
+
+    async def ensure_fresh(self, ttl: float = FRESH_TTL_SEC) -> None:
+        """Подтянуть правку из CRM перед ответом клиенту, не чаще чем раз в ttl секунд."""
+        if self._checked_at and time.monotonic() - self._checked_at < ttl:
+            return
+        async with self._lock:
+            if self._checked_at and time.monotonic() - self._checked_at < ttl:
+                return
+            await self._load_unlocked()
+
+    async def _load_unlocked(self) -> bool:
+        self._checked_at = time.monotonic()
         try:
             rows = await backend.get_messages()
         except Exception:  # noqa: BLE001

@@ -161,7 +161,7 @@ class Backend:
         return r.json()
 
     async def cancel_draft(self, order_id: int) -> bool:
-        """«Назад» до подтверждения. False — заказ уже подтверждён, отменяет менеджер."""
+        """«Отменить» до подтверждения. False — заказ уже подтверждён, отменяет менеджер."""
         r = await self._client.post(f"/orders/{order_id}/cancel-draft")
         r.raise_for_status()
         return bool(r.json().get("cancelled"))

@@ -1,4 +1,4 @@
-"""MAX: заказ попадает в CRM только после «Подтвердить», «Назад» отменяет черновик."""
+"""MAX: заказ попадает в CRM только после «Подтвердить», «Отменить» отменяет черновик."""
 
 import os
 from types import SimpleNamespace
@@ -51,6 +51,8 @@ def _payloads(kb) -> list[str]:
 
 def test_buttons_carry_order_number_and_filters_match() -> None:
     assert _payloads(keyboards.confirm_kb(41)) == ["order:confirm:41", "order:cancel:41"]
+    labels = [b.text for row in keyboards.confirm_kb(41).payload.buttons for b in row]
+    assert labels == ["✅ Подтвердить", "❌ Отменить"]
     assert draft.is_confirm("order:confirm:41") and draft.is_confirm("order:confirm")
     assert draft.is_cancel("order:cancel:41") and not draft.is_cancel("order:confirm:41")
     assert not draft.is_confirm("order:pick:41")

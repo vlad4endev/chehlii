@@ -43,6 +43,7 @@ export function BotTexts({ embedded = false }: { embedded?: boolean } = {}) {
       )}
       <p className="page__lead">
         Редактируются без перепрограммирования. Плейсхолдеры вида {'{price}'} подставляются ботом.
+        После сохранения бот берёт новый текст на следующем сообщении клиенту.
       </p>
 
       {!loading && !error && items.length > 0 && (
