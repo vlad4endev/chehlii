@@ -44,6 +44,7 @@ from app.services.order_status_notify import (
     NotifyResult,
     notify_after_manual_status,
 )
+from app.services.payment_reminders import arm_payment_timer
 from app.services.stock_pending import is_awaiting_deduction
 
 router = APIRouter()
@@ -602,6 +603,8 @@ async def _record(
     """
     prev = order.status
     order.status = new
+    if prev != new and new in (OrderStatus.PREPAYMENT_ISSUED, OrderStatus.POSTPAYMENT_ISSUED):
+        arm_payment_timer(order)
     if prev != new:
         await stock.maybe_deduct_for_order(session, order, new)
     if new == OrderStatus.CANCELLED and prev != new:

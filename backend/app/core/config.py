@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     # Боты (публичные username для deep-link после оплаты)
     tg_bot_token: str | None = None
     max_bot_token: str | None = None
-    tg_bot_username: str = "chehltest_bot"
+    tg_bot_username: str = "CasetopOrderManager_bot"
     max_bot_username: str = "id773186317352_bot"
 
     # Оплата (R3 — выбор шлюза до Спринта 4)
@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     # Отмена и напоминания
     payment_reminders_minutes: str = "5,45,180,1440"
     order_autocancel_hours: int = 72
+    scheduler_enabled: bool = True
+    scheduler_interval_seconds: int = 60
 
     @property
     def database_url_async(self) -> str:

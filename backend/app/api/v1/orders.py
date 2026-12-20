@@ -22,6 +22,7 @@ from app.models.messaging import BotMessage, OutboundMessage
 from app.models.order import Order, OrderStatusHistory
 from app.services import media, media_assets, pricing, warehouse, yandex_disk
 from app.services.order_drafts import is_draft
+from app.services.payment_reminders import arm_payment_timer
 
 router = APIRouter()
 
@@ -334,10 +335,10 @@ async def update_order(
         await _record_status(
             session, order, OrderStatus.PREPAYMENT_ISSUED, "Бот выставил ссылку предоплаты"
         )
-        order.payment_link_issued_at = datetime.now(UTC)
+        arm_payment_timer(order)
 
     if payload.custom_text is not None:
-        order.payment_link_issued_at = datetime.now(UTC)
+        arm_payment_timer(order)
 
     await session.commit()
     await session.refresh(order)

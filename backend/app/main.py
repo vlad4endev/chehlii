@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import sentry_sdk
@@ -14,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.router import api_router
 from app.core.config import settings
+from app.services.payment_reminders import reminder_loop
 from app.services.ycp import cabinet_path
 
 BRAND_DIR = Path(__file__).resolve().parent / "static" / "brand"
@@ -47,12 +50,28 @@ class SPAStaticFiles(StaticFiles):
 if settings.sentry_dsn:
     sentry_sdk.init(dsn=settings.sentry_dsn, environment=settings.app_env, traces_sample_rate=0.1)
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task: asyncio.Task | None = None
+    if settings.scheduler_enabled and settings.app_env != "ci":
+        task = asyncio.create_task(reminder_loop())
+    yield
+    if task is not None:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
 app = FastAPI(
     title="casetop API",
     version="0.1.0",
     description="Backend базового этапа: каталог, заказы, клиенты, оплата, доставка, webhooks.",
     docs_url=None,
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 

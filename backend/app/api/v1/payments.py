@@ -32,6 +32,7 @@ from app.services import integrations, robokassa, stock, warehouse, yandex_pay
 from app.services.order_drafts import is_draft
 from app.services.order_state_machine import can_transition
 from app.services.order_status_notify import continue_after_paid, payment_amount
+from app.services.payment_reminders import arm_payment_timer
 
 logger = logging.getLogger(__name__)
 
@@ -287,6 +288,8 @@ async def create_link(body: LinkIn, session: Session) -> LinkOut:
     if not options:
         await session.rollback()
         raise HTTPException(400, " ".join(errors) or "Платёжные шлюзы не настроены")
+    if body.kind in (PaymentKind.PREPAYMENT, PaymentKind.POSTPAYMENT):
+        arm_payment_timer(order)
     await session.commit()
     first = options[0]
     return LinkOut(

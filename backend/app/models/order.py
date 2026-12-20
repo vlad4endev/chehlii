@@ -53,6 +53,10 @@ class Order(Base, TimestampMixin):
 
     # Таймер авто-отмены: момент выставления последней ссылки на оплату.
     payment_link_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Сколько напоминаний об оплате уже поставлено в outbox (0 — ещё ни одного).
+    payment_reminder_stage: Mapped[int] = mapped_column(
+        default=0, server_default="0", nullable=False
+    )
 
     # Задел под этап 3 (автоматизация дизайнера / ИИ-анализ) — не используется в этапе 1.
     ai_analysis: Mapped[dict | None] = mapped_column(JSON)
