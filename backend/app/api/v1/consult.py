@@ -44,15 +44,16 @@ async def upload_consult_file(file: UploadFile, session: Session) -> dict[str, s
     data = await file.read()
     if not data:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустой файл.")
-    ext, kind = media.consult_kind(file.content_type, file.filename)
+    ext, kind = media.consult_kind(file.content_type, file.filename, data)
     limit = media.MAX_VIDEO_BYTES if kind in ("video", "audio") else media.MAX_BYTES
     if len(data) > limit:
         raise HTTPException(
             status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             f"Файл больше {limit // (1024 * 1024)} МБ.",
         )
+    name = media.named(file.filename, ext, "consult")
     root = await media_assets.disk_root(session)
-    remote = yandex_disk.consult_path(root, file.filename or f"consult.{ext}")
+    remote = yandex_disk.consult_path(root, name)
     saved, _asset, disk_url = await media_assets.persist(
         session,
         data,
@@ -68,7 +69,7 @@ async def upload_consult_file(file: UploadFile, session: Session) -> dict[str, s
     out: dict[str, str] = {
         "url": saved.url,
         "type": kind,
-        "name": file.filename or "",
+        "name": name,
         "sha256": saved.sha256,
     }
     if disk_url:

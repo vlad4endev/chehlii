@@ -57,3 +57,42 @@ def test_file_ref_shape() -> None:
         "sha256": "abc",
         "asset_id": 9,
     }
+
+
+# MAX отдаёт фото без имени и с application/octet-stream: бот шлёт «file_1».
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16
+HEIC = b"\x00\x00\x00\x18ftypheic" + b"\x00" * 8
+MP4 = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 8
+PDF = b"%PDF-1.7\n" + b"\x00" * 8
+
+
+def test_sniff_by_signature() -> None:
+    assert media.sniff(JPEG) == ("jpg", "image")
+    assert media.sniff(HEIC) == ("heic", "image")
+    assert media.sniff(MP4) == ("mp4", "video")
+    assert media.sniff(PDF) == ("pdf", "file")
+    assert media.sniff(b"OggS" + b"\x00" * 8) == ("ogg", "audio")
+    assert media.sniff(b"hello world") is None
+    assert media.sniff(b"") is None
+
+
+def test_consult_kind_octet_stream_without_extension_is_image() -> None:
+    assert media.consult_kind("application/octet-stream", "file_1", JPEG) == ("jpg", "image")
+    # Без содержимого — по-старому: неизвестный файл.
+    assert media.consult_kind("application/octet-stream", "file_1") == ("bin", "file")
+    # Явное расширение важнее сигнатуры.
+    assert media.consult_kind(None, "notes.txt", JPEG) == ("txt", "file")
+
+
+def test_media_kind_and_ext_for_use_signature() -> None:
+    assert media.media_kind("application/octet-stream", "file_1", JPEG) == ("jpg", "image")
+    assert media.media_kind("application/octet-stream", "file_1", PDF) is None
+    assert media.ext_for("application/octet-stream", "file_1", allow_docs=True, data=JPEG) == "jpg"
+    assert media.ext_for("application/octet-stream", "file_1", allow_docs=True, data=PDF) == "pdf"
+    assert media.ext_for("application/octet-stream", "file_1", allow_docs=False, data=PDF) is None
+
+
+def test_named_adds_extension() -> None:
+    assert media.named("file_1", "jpg", "consult") == "file_1.jpg"
+    assert media.named("photo.png", "png", "consult") == "photo.png"
+    assert media.named(None, "jpg", "consult") == "consult.jpg"

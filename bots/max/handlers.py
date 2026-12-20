@@ -1344,7 +1344,13 @@ async def _consult_files_max(event: MessageCreated) -> list[tuple[str, bytes]]:
             try:
                 r = await http.get(url)
                 r.raise_for_status()
-                name = getattr(payload, "file_name", None) or f"file_{i + 1}"
+                # Имя есть только у вложений-файлов (att.filename); у фото его нет —
+                # тип по содержимому определит бэкенд.
+                name = (
+                    getattr(att, "filename", None)
+                    or getattr(payload, "file_name", None)
+                    or f"file_{i + 1}"
+                )
                 files.append((name, r.content))
             except Exception as e:  # noqa: BLE001
                 logging.warning("consult max download failed: %s", e)

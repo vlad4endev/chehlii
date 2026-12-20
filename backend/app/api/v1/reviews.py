@@ -82,7 +82,7 @@ async def upload_review_file(_: Internal, file: UploadFile, session: Session) ->
     data = await file.read()
     if not data:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустой файл.")
-    kind_info = media.media_kind(file.content_type, file.filename)
+    kind_info = media.media_kind(file.content_type, file.filename, data)
     if kind_info is None or kind_info[1] != "image":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нужно изображение.")
     ext, kind = kind_info
@@ -91,8 +91,9 @@ async def upload_review_file(_: Internal, file: UploadFile, session: Session) ->
             status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             f"Файл больше {media.MAX_BYTES // (1024 * 1024)} МБ.",
         )
+    name = media.named(file.filename, ext, "review")
     root = await media_assets.disk_root(session)
-    remote = yandex_disk.review_path(root, file.filename or f"review.{ext}")
+    remote = yandex_disk.review_path(root, name)
     saved, _asset, disk_url = await media_assets.persist(
         session,
         data,
@@ -108,7 +109,7 @@ async def upload_review_file(_: Internal, file: UploadFile, session: Session) ->
     out: dict[str, str] = {
         "url": saved.url,
         "type": kind,
-        "name": file.filename or "",
+        "name": name,
         "sha256": saved.sha256,
     }
     if disk_url:
