@@ -156,7 +156,7 @@ async def add_client_file(
     content = await file.read()
     filename = (file.filename or "file").replace("/", "_")
 
-    ext = media.ext_for(file.content_type, filename, allow_docs=True)
+    ext = media.ext_for(file.content_type, filename, allow_docs=True, data=content)
     if ext is None:
         raise HTTPException(
             status_code=415, detail="Поддерживаются фото (JPG/PNG/WEBP/HEIC) и PDF."

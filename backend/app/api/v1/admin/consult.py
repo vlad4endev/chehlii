@@ -269,7 +269,7 @@ async def upload_reply_media(file: UploadFile, _: AdminOnly, session: Session) -
     data = await file.read()
     if not data:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустой файл.")
-    ext, kind = media.consult_kind(file.content_type, file.filename)
+    ext, kind = media.consult_kind(file.content_type, file.filename, data)
     if kind == "file" and ext == "bin":
         raise HTTPException(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
