@@ -49,8 +49,8 @@ export interface ReviewItem {
   photoUrl?: string | null
 }
 
-// Опубликованные (прошедшие модерацию) отзывы. Эндпоинт появится в бэкенде позже;
-// пока при ошибке/404 вызывающий откатывается на образцы.
+// Опубликованные (прошедшие модерацию) отзывы. При ошибке бросает исключение —
+// вызывающий показывает состояние ошибки с повтором, без подстановки данных.
 export async function fetchReviews(): Promise<ReviewItem[]> {
   const res = await fetch(`${BASE}/reviews`)
   if (!res.ok) throw new Error(`Отзывы недоступны (${res.status})`)
