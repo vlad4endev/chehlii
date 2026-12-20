@@ -70,7 +70,13 @@ export function Reviews() {
             <figure className="review" key={r.id}>
               {r.photoUrl ? (
                 <div className="review__photo">
-                  <img src={r.photoUrl} alt="Фото чехла" />
+                  <img
+                    src={r.photoUrl}
+                    alt="Фото чехла"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none'
+                    }}
+                  />
                 </div>
               ) : null}
 

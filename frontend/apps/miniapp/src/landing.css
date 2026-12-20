@@ -429,6 +429,9 @@ body:has(.lp) { background: var(--lp-paper); }
 .lp-reviews__grid {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
 }
+.lp-reviews__empty {
+  margin: 0; color: var(--lp-ink-soft); font-size: 16px;
+}
 @media (max-width: 900px) { .lp-reviews__grid { grid-template-columns: 1fr; } }
 
 .lp-review {

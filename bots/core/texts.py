@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 
 from bots.core.backend import backend
@@ -102,11 +103,26 @@ class Texts:
         try:
             return template.format(**fmt)
         except (KeyError, IndexError, ValueError):
-            return template
+            # Кривой плейсхолдер в тексте из CRM не должен уйти клиенту как «{price}».
+            return _fill_known(template, fmt)
 
     def meta(self, code: str) -> dict:
         """Полная запись bot_messages (media_format, media_url, file_id…)."""
         return dict(self._meta.get(code) or {})
+
+
+def _fill_known(template: str, fmt: dict) -> str:
+    """Подставить известные поля и убрать оставшиеся «{...}», чтобы клиент их не увидел."""
+
+    def repl(match: re.Match[str]) -> str:
+        key = match.group(1)
+        if key in fmt:
+            return str(fmt[key])
+        return ""
+
+    filled = re.sub(r"\{([^{}]+)\}", repl, template)
+    filled = re.sub(r"[ \t]{2,}", " ", filled)
+    return re.sub(r" +([.,!?])", r"\1", filled)
 
 
 texts = Texts()

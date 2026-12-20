@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { CaseType } from '@ui/types'
 import { BrandLogo } from '@ui/brand'
-import { MIN_PRICE_LABEL, fetchReviews, mediaUrl, type ReviewItem } from '@ui/api'
+import { catalogFromPriceLabel, catalogPriceLabel, fetchReviews, mediaUrl, type ReviewItem } from '@ui/api'
 
 import heroCasePhoto from '../assets/hero-case.webp'
 import { MAX_BOT_USERNAME } from '../max'
@@ -117,6 +117,7 @@ export function Landing({ items }: { items: CaseType[] }) {
 
   const withPhoto = items.filter((i) => i.photo_url || i.models.some((m) => m.photo_url))
   const gallery = (withPhoto.length ? withPhoto : items).slice(0, 8)
+  const fromPrice = catalogFromPriceLabel(items.map((item) => item.client_price))
 
   const openTg = () => TG_URL && window.open(TG_URL, '_blank', 'noopener')
   const openMax = () => MAX_URL && window.open(MAX_URL, '_blank', 'noopener')
@@ -169,7 +170,7 @@ export function Landing({ items }: { items: CaseType[] }) {
               </button>
             </div>
             <div className="lp-hero__meta lp-word lp-word--7">
-              <span><b>{MIN_PRICE_LABEL}</b> · чехол с принтом</span>
+              {fromPrice && <span><b>{fromPrice}</b> · чехол с принтом</span>}
               <span><b>Все модели iPhone 11–18</b></span>
               <span><b>3–5 дней</b> · от заказа до отправки</span>
             </div>
@@ -262,9 +263,9 @@ export function Landing({ items }: { items: CaseType[] }) {
         <SectionHead eyebrow="как это работает" title={<>Четыре шага — <em className="lp-serif">и чехол в руках</em>.</>} onDark />
         <ol className="lp-steps">
           {[
-            { n: '01', t: 'Открываете бота', d: 'В Telegram или MAX — по кнопке ниже. Показываем каталог, выбираете тип и модель.' },
-            { n: '02', t: 'Дизайнер собирает макет', d: 'Присылаете идею — получаете макет за 1–2 дня. Правки — до согласования.' },
-            { n: '03', t: 'Оплата и производство', d: 'Предоплата по ссылке из бота. Собираем чехол вручную под вашу модель.' },
+            { n: '01', t: 'Открываете бота', d: 'В Telegram или MAX — по кнопке ниже. В каталоге выбираете чехол и модель iPhone.' },
+            { n: '02', t: 'Подтверждаете заказ', d: 'Бот показывает чехол, модель и цену из каталога. Готовый дизайн сразу переходит к оплате.' },
+            { n: '03', t: 'Оплата и производство', d: 'Готовый чехол оплачивается полностью. Для своего принта сначала макет и предоплата, затем остаток.' },
             { n: '04', t: 'Доставка СДЭК', d: 'Отправляем по России. Трек-номер приходит в бот, статус — до двери.' },
           ].map((s) => (
             <Reveal as="li" className="lp-step" key={s.n}>
@@ -299,9 +300,9 @@ export function Landing({ items }: { items: CaseType[] }) {
       )}
 
       {/* ── Reviews ── */}
-      {reviews.length > 0 && (
-        <Section id="reviews" className="lp-reviews">
-          <SectionHead eyebrow="отзывы" title={<>Что <em className="lp-serif">говорят</em> клиенты.</>} />
+      <Section id="reviews" className="lp-reviews">
+        <SectionHead eyebrow="отзывы" title={<>Что <em className="lp-serif">говорят</em> клиенты.</>} />
+        {reviews.length > 0 ? (
           <div className="lp-reviews__grid">
             {reviews.slice(0, 6).map((r) => (
               <Reveal as="figure" className="lp-review" key={r.id}>
@@ -313,8 +314,10 @@ export function Landing({ items }: { items: CaseType[] }) {
               </Reveal>
             ))}
           </div>
-        </Section>
-      )}
+        ) : (
+          <p className="lp-reviews__empty">Опубликованных отзывов пока нет.</p>
+        )}
+      </Section>
 
       {/* ── Финальный CTA ── */}
       <section className="lp-cta">
@@ -429,8 +432,10 @@ function Reveal<T extends 'div' | 'li' | 'figure'>({
 function GalleryCard({ item }: { item: CaseType }) {
   const ref = useReveal<HTMLDivElement>()
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
+  const [photoFailed, setPhotoFailed] = useState(false)
   const photo =
     mediaUrl(item.photo_url ?? item.models.find((m) => m.photo_url)?.photo_url ?? '')
+  const showPhoto = Boolean(photo) && !photoFailed
   return (
     <div
       ref={ref}
@@ -446,8 +451,8 @@ function GalleryCard({ item }: { item: CaseType }) {
       style={{ transform: `perspective(900px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }}
     >
       <div className="lp-gcard__media">
-        {photo ? (
-          <img src={photo} alt={item.name} loading="lazy" />
+        {showPhoto ? (
+          <img src={photo ?? ''} alt={item.name} loading="lazy" onError={() => setPhotoFailed(true)} />
         ) : (
           <div className="lp-gcard__ph"><span className="lp-serif">{item.name[0]}</span></div>
         )}
@@ -457,7 +462,7 @@ function GalleryCard({ item }: { item: CaseType }) {
           {item.is_custom ? 'Кастом' : 'Минимализм'}
         </span>
         <h3 className="lp-gcard__name">{item.name}</h3>
-        <span className="lp-gcard__price">{MIN_PRICE_LABEL}</span>
+        <span className="lp-gcard__price">{catalogPriceLabel(item.client_price)}</span>
       </div>
     </div>
   )
