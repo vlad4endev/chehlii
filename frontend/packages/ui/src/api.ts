@@ -56,8 +56,7 @@ export interface ReviewItem {
   photoUrl?: string | null
 }
 
-// Опубликованные (прошедшие модерацию) отзывы. Эндпоинт появится в бэкенде позже;
-// пока при ошибке/404 вызывающий откатывается на образцы.
+// Опубликованные (прошедшие модерацию) отзывы.
 export async function fetchReviews(): Promise<ReviewItem[]> {
   const res = await fetch(`${BASE}/reviews`)
   if (!res.ok) throw new Error(`Отзывы недоступны (${res.status})`)
@@ -71,6 +70,36 @@ export async function fetchReviews(): Promise<ReviewItem[]> {
       photoUrl: (r.photo_url as string) ?? (r.photoUrl as string) ?? null,
     }),
   )
+}
+
+export async function fetchFavorites(
+  channel: 'tg' | 'max',
+  channelUserId: string,
+): Promise<number[]> {
+  const q = new URLSearchParams({ channel, channel_user_id: channelUserId })
+  const res = await fetch(`${BASE}/favorites?${q}`)
+  if (!res.ok) throw new Error(`Избранное недоступно (${res.status})`)
+  const data = (await res.json()) as { case_type_ids?: number[] }
+  return Array.isArray(data.case_type_ids) ? data.case_type_ids : []
+}
+
+export async function toggleFavorite(
+  channel: 'tg' | 'max',
+  channelUserId: string,
+  caseTypeId: number,
+): Promise<number[]> {
+  const res = await fetch(`${BASE}/favorites`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      channel,
+      channel_user_id: channelUserId,
+      case_type_id: caseTypeId,
+    }),
+  })
+  if (!res.ok) throw new Error(`Не удалось обновить избранное (${res.status})`)
+  const data = (await res.json()) as { case_type_ids?: number[] }
+  return Array.isArray(data.case_type_ids) ? data.case_type_ids : []
 }
 
 // ── Заказ из мини-приложения (используется каналами без sendData, напр. MAX) ──

@@ -15,6 +15,7 @@ from app.api.v1.catalog import router as catalog_router
 from app.api.v1.clients import router as clients_router
 from app.api.v1.consult import router as consult_router
 from app.api.v1.delivery import router as delivery_router
+from app.api.v1.favorites import router as favorites_router
 from app.api.v1.internal import require_internal
 from app.api.v1.miniapp import router as miniapp_router
 from app.api.v1.notify import router as notify_router
@@ -34,6 +35,7 @@ api_router = APIRouter()
 # Публичные (браузер-мини-приложение / лендинг читают): каталог, hero, отзывы.
 api_router.include_router(catalog_router, prefix="/catalog", tags=["catalog"])
 api_router.include_router(reviews_router, prefix="/reviews", tags=["reviews"])
+api_router.include_router(favorites_router, prefix="/favorites", tags=["favorites"])
 api_router.include_router(miniapp_router, prefix="/miniapp", tags=["miniapp"])
 api_router.include_router(brand_router, prefix="/brand", tags=["brand"])
 # Внутренние (только боты). payments/delivery смешанные — защита на уровне эндпоинтов.
