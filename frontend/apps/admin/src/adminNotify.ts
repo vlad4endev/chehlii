@@ -183,7 +183,6 @@ export function pushBrowser(event: NotifyEvent): void {
       body: event.body,
       icon: `${import.meta.env.BASE_URL}apple-touch-icon.png`,
       tag: `casetop-${event.kind}`,
-      renotify: true,
     })
     n.onclick = () => {
       window.focus()

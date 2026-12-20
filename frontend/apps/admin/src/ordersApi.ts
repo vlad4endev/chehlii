@@ -1,4 +1,4 @@
-import { ApiError, apiGet, apiGetBlob, apiSend, apiUpload, apiUrl, getToken } from './api'
+import { apiGet, apiGetBlob, apiSend, apiUpload, apiUrl, getToken } from './api'
 
 export interface StatusOption {
   value: string
