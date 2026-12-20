@@ -34,6 +34,7 @@ _STATUS_RU = {
     "shipped": "в пути",
     "delivered": "получен",
 }
+STATUS_RU = _STATUS_RU  # публично: те же формулировки в «Мои заказы»
 
 
 def extract_postal(text: str) -> str | None:

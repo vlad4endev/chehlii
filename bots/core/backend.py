@@ -130,10 +130,17 @@ class Backend:
         r.raise_for_status()
         return r.json()
 
-    async def client_orders(self, client_id: int) -> list[dict]:
-        r = await self._client.get(f"/clients/{client_id}/orders")
+    async def client_orders(self, client_id: int, scope: str = "delivery") -> list[dict]:
+        """scope=delivery — для раздела «Доставки»; active — все незавершённые заказы."""
+        r = await self._client.get(f"/clients/{client_id}/orders", params={"scope": scope})
         r.raise_for_status()
         return r.json()
+
+    async def resend_mockup(self, order_id: int) -> bool:
+        """Поставить макет в outbox ещё раз. False — макета нет или он уже не ждёт ответа."""
+        r = await self._client.post(f"/orders/{order_id}/resend-mockup")
+        r.raise_for_status()
+        return bool(r.json().get("queued"))
 
     async def delivery_options(self) -> dict:
         r = await self._client.get("/delivery/options")

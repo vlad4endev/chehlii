@@ -14,13 +14,14 @@ from maxapi.types import (
 )
 from maxapi.utils.inline_keyboard import InlineKeyboardBuilder
 
-from bots.core import delivery
+from bots.core import delivery, resume
 from bots.core.payments import PayButton
 
 # Подписи кнопок меню.
 BTN_CATALOG = "🛍 Каталог чехлов"
 BTN_DISCOUNT = "🎁 Моя скидочная программа"
-BTN_PAYMENTS = "💳 Мои оплаты"
+BTN_ORDERS = "📋 Мои заказы"
+BTN_PAYMENTS = BTN_ORDERS  # старое имя: payload CB_PAYMENTS остаётся у старых сообщений
 BTN_DELIVERIES = "📦 Мои доставки"
 BTN_HELP = "🙋 Позвать человека"
 BTN_MENU = "☰ Меню"
@@ -101,7 +102,7 @@ def main_menu_kb(bot_username: str | None, bot_id: int | None):
         b.row(CallbackButton(text=BTN_CATALOG, payload=CB_CATALOG))
     b.row(CallbackButton(text=BTN_DISCOUNT, payload=CB_DISCOUNT))
     b.row(
-        CallbackButton(text=BTN_PAYMENTS, payload=CB_PAYMENTS),
+        CallbackButton(text=BTN_ORDERS, payload=CB_PAYMENTS),
         CallbackButton(text=BTN_DELIVERIES, payload=CB_DELIVERIES),
     )
     b.row(_help_row())
@@ -221,4 +222,13 @@ def delivery_orders_kb(orders: list):
     b = InlineKeyboardBuilder()
     for o in orders[:5]:
         b.row(CallbackButton(text=f"#{o['id']} оформить доставку", payload=f"dlv:go:{o['id']}"))
+    return b.as_markup()
+
+
+def resume_kb(orders: list[dict]):
+    """«▶️ Продолжить заказ #N» — по кнопке на каждый незавершённый заказ."""
+    b = InlineKeyboardBuilder()
+    for o in orders[: resume.MAX_BUTTONS]:
+        b.row(CallbackButton(text=resume.button_label(o), payload=f"{resume.CB_PREFIX}{o['id']}"))
+    b.row(CallbackButton(text=BTN_MENU, payload=CB_MENU))
     return b.as_markup()

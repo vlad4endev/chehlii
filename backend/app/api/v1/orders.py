@@ -11,12 +11,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
 from app.enums import CaseBranch, OrderStatus
 from app.models.catalog import CaseType
 from app.models.client import Client
+from app.models.messaging import BotMessage, OutboundMessage
 from app.models.order import Order, OrderStatusHistory
 from app.services import media, media_assets, pricing, warehouse, yandex_disk
 
@@ -211,6 +213,50 @@ async def mockup_response(
     await session.commit()
     await session.refresh(order)
     return await _to_out(session, order)
+
+
+# Макет ждёт ответа клиента — только в этих статусах есть смысл прислать его снова.
+_MOCKUP_AWAITS_ANSWER = (OrderStatus.MOCKUP_SENT,)
+_MOCKUP_RESEND_TEXT = "Ваш макет ✨\nПодтвердите его — или отправьте на доработку."
+
+
+class MockupResendOut(BaseModel):
+    queued: bool
+
+
+@router.post("/{order_id}/resend-mockup", response_model=MockupResendOut)
+async def resend_mockup(
+    order_id: int,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> MockupResendOut:
+    """Повторно отправить клиенту макет с кнопками «Подтвердить / Переделать».
+
+    Нужен, когда клиент удалил чат и потерял сообщение с макетом. Кладём в outbox то же
+    сообщение kind=mockup, что и при загрузке макета: TG и MAX доставляют его одинаково.
+    Статус не меняем.
+    """
+    order = await session.get(Order, order_id)
+    if order is None or order.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Заказ не найден")
+    if order.status not in _MOCKUP_AWAITS_ANSWER or not order.mockup_url:
+        return MockupResendOut(queued=False)
+    client = await session.get(Client, order.client_id)
+    if client is None:
+        return MockupResendOut(queued=False)
+    msg = await session.scalar(select(BotMessage).where(BotMessage.code == "msg_009аб"))
+    session.add(
+        OutboundMessage(
+            client_id=client.id,
+            channel=client.channel,
+            channel_user_id=client.channel_user_id,
+            order_id=order.id,
+            kind="mockup",
+            text=(msg.text if msg else _MOCKUP_RESEND_TEXT),
+            attachment_url=order.mockup_url,
+        )
+    )
+    await session.commit()
+    return MockupResendOut(queued=True)
 
 
 @router.patch("/{order_id}", response_model=OrderOut)
