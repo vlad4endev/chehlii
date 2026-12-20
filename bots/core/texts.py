@@ -6,7 +6,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
+
 from bots.core.backend import backend
+
+# Как часто бот перечитывает тексты из CRM. Раньше они грузились один раз при запуске,
+# и правки в админке не доходили до клиентов до перезапуска бота.
+REFRESH_SECONDS = 30.0
 
 DEFAULTS: dict[str, str] = {
     "msg_001": "Привет! Это бот для заказа индивидуальных чехлов.",
@@ -49,14 +56,24 @@ class Texts:
         self._messages: dict[str, str] = {}
         self._meta: dict[str, dict] = {}
 
-    async def load(self) -> None:
+    async def load(self) -> bool:
+        """Перечитать тексты из backend. При сбое остаются последние загруженные."""
         try:
-            for m in await backend.get_messages():
-                self._messages[m["code"]] = m["text"]
-                self._meta[m["code"]] = m
-        except Exception:
-            # backend недоступен на старте — работаем на дефолтах
-            pass
+            rows = await backend.get_messages()
+        except Exception:  # noqa: BLE001
+            # backend недоступен — работаем на последних текстах (или дефолтах)
+            return False
+        # Подменяем целиком: удалённое в CRM сообщение вернётся к дефолту.
+        self._messages = {m["code"]: m["text"] for m in rows}
+        self._meta = {m["code"]: m for m in rows}
+        return True
+
+    async def refresh_forever(self, interval: float = REFRESH_SECONDS) -> None:
+        """Фоновая задача бота: правки текстов в CRM доходят до клиентов без перезапуска."""
+        while True:
+            await asyncio.sleep(interval)
+            if not await self.load():
+                logging.getLogger(__name__).warning("Тексты бота: backend недоступен")
 
     def get(self, code: str, **fmt) -> str:
         template = self._messages.get(code) or DEFAULTS.get(code, "")
