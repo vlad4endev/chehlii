@@ -117,6 +117,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 def test_buttons_carry_order_number() -> None:
     row = confirm_kb(41).inline_keyboard[0]
     assert [b.callback_data for b in row] == ["order:confirm:41", "order:cancel:41"]
+    assert [b.text for b in row] == ["✅ Подтвердить", "❌ Отменить"]
 
 
 async def test_confirm_moves_draft_into_crm_then_pay(world) -> None:

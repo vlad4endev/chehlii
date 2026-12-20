@@ -88,7 +88,7 @@ def confirm_kb(order_id: int | None = None) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(
                     text="✅ Подтвердить", callback_data=draft.confirm_data(order_id)
                 ),
-                InlineKeyboardButton(text="↩️ Назад", callback_data=draft.cancel_data(order_id)),
+                InlineKeyboardButton(text="❌ Отменить", callback_data=draft.cancel_data(order_id)),
             ]
         ]
     )
