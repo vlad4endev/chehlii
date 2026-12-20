@@ -46,9 +46,22 @@ def stubs(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     return replace
 
 
-async def test_payments_section_has_only_menu_button(stubs: AsyncMock) -> None:
-    await handlers.on_payments(_event(keyboards.CB_PAYMENTS), SimpleNamespace())
+async def test_orders_section_without_orders_has_only_menu_button(stubs: AsyncMock) -> None:
+    await handlers.on_orders(_event(keyboards.CB_PAYMENTS), SimpleNamespace())
     assert _payloads(stubs.await_args.args[2]) == [keyboards.CB_MENU]
+    handlers.backend.client_orders.assert_awaited_with(1, scope="active")
+
+
+async def test_orders_section_shows_resume_button_per_order(stubs: AsyncMock) -> None:
+    handlers.backend.client_orders.return_value = [
+        {"id": 12, "status": "prepayment_issued", "case_name": "Кастом"},
+        {"id": 9, "status": "mockup_sent", "case_name": "Чёрный"},
+    ]
+    await handlers.on_orders(_event(keyboards.CB_PAYMENTS), SimpleNamespace())
+    text = stubs.await_args.args[1]
+    assert "#12 · Кастом — ждёт оплату" in text
+    assert "#9 · Чёрный — макет ждёт вашего ответа" in text
+    assert _payloads(stubs.await_args.args[2]) == ["resume:12", "resume:9", keyboards.CB_MENU]
 
 
 async def test_discount_section_has_only_menu_button(stubs: AsyncMock) -> None:
