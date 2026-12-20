@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.v1.admin.deps import AdminOnly
 from app.core.database import get_session
-from app.models.catalog import CaseType, CaseTypeModel
+from app.models.catalog import CaseType, CaseTypeModel, Collection
 from app.models.order import Order
 from app.services import iphone_models as im
 from app.services import warehouse as wh
@@ -58,6 +58,8 @@ class CaseTypeIn(BaseModel):
     margin: float = 0
     is_active: bool = True
     plate_type: str | None = "black"  # silver|black — пластина на складе
+    # Коллекция готового дизайна. Не передана (старый клиент) — при правке не меняется.
+    collection_id: int | None = None
     models: list[ModelAvailability] = Field(default_factory=list)
 
 
@@ -72,6 +74,7 @@ class CaseTypeAdminOut(BaseModel):
     client_price: float
     is_active: bool
     plate_type: str | None
+    collection_id: int | None = None
     orders_count: int
     models: list[ModelAvailability]
 
@@ -97,6 +100,7 @@ def _to_out(ct: CaseType, orders_count: int, canon: list[str]) -> CaseTypeAdminO
         client_price=ct.client_price,
         is_active=ct.is_active,
         plate_type=ct.plate_type or "black",
+        collection_id=ct.collection_id,
         orders_count=orders_count,
         models=[
             ModelAvailability(
@@ -180,6 +184,11 @@ async def list_case_types(
     return [_to_out(ct, counts.get(ct.id, 0), canon) for ct in result.scalars().all()]
 
 
+async def _check_collection(session: AsyncSession, collection_id: int | None) -> None:
+    if collection_id is not None and await session.get(Collection, collection_id) is None:
+        raise HTTPException(422, "Коллекция не найдена")
+
+
 async def _get_or_404(session: AsyncSession, case_type_id: int) -> CaseType:
     ct = await session.scalar(
         select(CaseType).options(selectinload(CaseType.models)).where(CaseType.id == case_type_id)
@@ -216,7 +225,9 @@ async def create_case_type(
         margin=payload.margin,
         is_active=payload.is_active,
         plate_type=payload.plate_type or "black",
+        collection_id=payload.collection_id,
     )
+    await _check_collection(session, payload.collection_id)
     ct.models = [
         CaseTypeModel(
             model_name=m.model_name,
@@ -252,6 +263,9 @@ async def update_case_type(
     ct.margin = payload.margin
     ct.is_active = payload.is_active
     ct.plate_type = payload.plate_type or "black"
+    if "collection_id" in payload.model_fields_set:
+        await _check_collection(session, payload.collection_id)
+        ct.collection_id = payload.collection_id
     # Полная замена набора моделей. Сначала удаляем старые и сбрасываем в БД,
     # иначе вставка новых строк с теми же ключами нарушит уникальный индекс.
     ct.models.clear()

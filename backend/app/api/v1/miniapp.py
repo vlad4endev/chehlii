@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
 from app.services import integrations
+from app.services import portfolio as pf
 
 router = APIRouter()
 
@@ -31,3 +32,17 @@ async def get_hero(session: Annotated[AsyncSession, Depends(get_session)]) -> He
         title=await integrations.get(session, "miniapp.hero_title"),
         glb_url=await integrations.get(session, "miniapp.hero_glb_url"),
     )
+
+
+class PortfolioOut(BaseModel):
+    image_url: str
+    caption: str
+
+
+@router.get("/portfolio", response_model=list[PortfolioOut])
+async def get_portfolio(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> list[PortfolioOut]:
+    """Выполненные заказы для галереи «Что мы делаем» — только с разрешением клиента."""
+    items = pf.published(await pf.load(session))
+    return [PortfolioOut(image_url=i.image_url, caption=i.caption) for i in items]

@@ -1,16 +1,19 @@
-import { useRef, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { ApiError, mediaUrl } from '../api'
 import {
   type CaseTypeAdmin,
   type CaseTypeInput,
+  type CollectionAdmin,
   createCaseType,
   deleteCaseType,
   fetchCaseTypes,
+  fetchCollections,
   fetchIphoneModels,
   updateCaseType,
-  uploadCatalogPhoto,
 } from '../catalogApi'
+import { CollectionsManager } from './CollectionsManager'
+import { PhotoUpload } from './PhotoUpload'
 import { ModelsManager } from './ModelsManager'
 
 const money = (n: number) => new Intl.NumberFormat('ru-RU').format(n) + ' ₽'
@@ -22,13 +25,16 @@ export function Catalog() {
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<CaseTypeAdmin | 'new' | null>(null)
   const [modelsOpen, setModelsOpen] = useState(false)
+  const [collections, setCollections] = useState<CollectionAdmin[]>([])
+  const [collectionsOpen, setCollectionsOpen] = useState(false)
 
   async function reload() {
     setLoading(true)
     try {
-      const [list, mdl] = await Promise.all([fetchCaseTypes(), fetchIphoneModels()])
+      const [list, mdl, cols] = await Promise.all([fetchCaseTypes(), fetchIphoneModels(), fetchCollections()])
       setItems(list)
       setModels(mdl)
+      setCollections(cols)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Не удалось загрузить каталог')
     } finally {
@@ -57,6 +63,9 @@ export function Catalog() {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn btn--ghost" onClick={() => setModelsOpen(true)}>
             Модели iPhone
+          </button>
+          <button className="btn btn--ghost" onClick={() => setCollectionsOpen(true)}>
+            Коллекции
           </button>
           <button className="btn btn--primary" onClick={() => setEditing('new')}>
             + Добавить тип
@@ -102,7 +111,14 @@ export function Catalog() {
                     )
                   })()}
                 </td>
-                <td className="strong">{it.name}</td>
+                <td>
+                  <div className="strong">{it.name}</div>
+                  <div className="cell-sub">
+                    {it.is_custom
+                      ? 'Скрыт в каталоге · «Свой принт» → «Заказать»'
+                      : (collections.find((c) => c.id === it.collection_id)?.name ?? 'Без коллекции')}
+                  </div>
+                </td>
                 <td>
                   <span className={`chip${it.is_custom ? ' chip--accent' : ''}`}>
                     {it.is_custom ? 'Кастом' : 'Стандарт'}
@@ -145,12 +161,17 @@ export function Catalog() {
         <CaseTypeEditor
           item={editing === 'new' ? null : editing}
           models={models}
+          collections={collections}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
             reload()
           }}
         />
+      )}
+
+      {collectionsOpen && (
+        <CollectionsManager onClose={() => setCollectionsOpen(false)} onChanged={reload} />
       )}
 
       {modelsOpen && (
@@ -169,11 +190,13 @@ export function Catalog() {
 function CaseTypeEditor({
   item,
   models,
+  collections,
   onClose,
   onSaved,
 }: {
   item: CaseTypeAdmin | null
   models: string[]
+  collections: CollectionAdmin[]
   onClose: () => void
   onSaved: () => void
 }) {
@@ -187,6 +210,7 @@ function CaseTypeEditor({
     item?.plate_type === 'silver' ? 'silver' : 'black',
   )
   const [isActive, setIsActive] = useState(item?.is_active ?? true)
+  const [collectionId, setCollectionId] = useState<number | null>(item?.collection_id ?? null)
   const [available, setAvailable] = useState<Set<string>>(
     () =>
       new Set(
@@ -239,6 +263,8 @@ function CaseTypeEditor({
       margin: Number(margin) || 0,
       is_active: isActive,
       plate_type: plateType,
+      // У кастомного чехла коллекции нет: он скрыт из каталога.
+      collection_id: isCustom ? null : collectionId,
       models: models.map((m) => ({
         model_name: m,
         is_available: available.has(m),
@@ -297,6 +323,29 @@ function CaseTypeEditor({
               </select>
             </label>
           </div>
+          {isCustom ? (
+            <div className="field__hint">
+              Кастомный тип скрыт из каталога мини-приложения. Клиент попадает в его карточку только
+              кнопкой «Заказать» на странице «Свой принт» (используется первый активный кастомный тип).
+            </div>
+          ) : (
+            <label className="field">
+              <span className="field__label">Коллекция</span>
+              <select
+                className="input"
+                value={collectionId ?? ''}
+                onChange={(e) => setCollectionId(e.target.value ? Number(e.target.value) : null)}
+              >
+                <option value="">Без коллекции</option>
+                {collections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.is_active ? '' : ' (скрыта)'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="field field--check">
             <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
             <span>Активен (показывать в каталоге)</span>
@@ -417,72 +466,6 @@ function CaseTypeEditor({
           </button>
         </div>
       </div>
-    </div>
-  )
-}
-
-// Загрузка изображения: клик по плитке открывает выбор файла, превью — сразу
-// после загрузки. size='cover' — крупнее (обложка), 'model' — компактно в строке.
-function PhotoUpload({
-  url,
-  onChange,
-  size = 'model',
-}: {
-  url: string | null
-  onChange: (url: string | null) => void
-  size?: 'cover' | 'model'
-}) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-
-  async function pick(file?: File) {
-    if (!file) return
-    setErr(null)
-    setBusy(true)
-    try {
-      onChange(await uploadCatalogPhoto(file))
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : 'Не удалось загрузить')
-    } finally {
-      setBusy(false)
-      if (inputRef.current) inputRef.current.value = ''
-    }
-  }
-
-  return (
-    <div className={`photoup photoup--${size}`}>
-      <button
-        type="button"
-        className="photoup__thumb"
-        onClick={() => inputRef.current?.click()}
-        disabled={busy}
-        title={url ? 'Заменить фото' : 'Загрузить фото'}
-      >
-        {url ? (
-          <img src={mediaUrl(url)} alt="" />
-        ) : (
-          <span className="photoup__ph">{busy ? '…' : '+'}</span>
-        )}
-      </button>
-      {url && !busy && (
-        <button
-          type="button"
-          className="photoup__rm"
-          onClick={() => onChange(null)}
-          aria-label="Удалить фото"
-        >
-          ✕
-        </button>
-      )}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
-        hidden
-        onChange={(e) => pick(e.target.files?.[0])}
-      />
-      {err && <span className="photoup__err">{err}</span>}
     </div>
   )
 }

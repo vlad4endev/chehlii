@@ -38,9 +38,11 @@ export function CatalogView({ items, favorites, onOpen, onToggleFavorite }: Cata
             </button>
 
             <div className="card__body" onClick={() => onOpen(item)}>
-              <span className={`meta${item.is_custom ? ' meta--accent' : ''}`}>
-                {item.is_custom ? 'Кастом' : 'Минимализм'}
-              </span>
+              {(item.collection_name || item.is_custom) && (
+                <span className={`meta${item.is_custom ? ' meta--accent' : ''}`}>
+                  {item.is_custom ? 'Кастом' : item.collection_name}
+                </span>
+              )}
               <h3 className="card__name">{item.name}</h3>
               <div className="price card__price">{MIN_PRICE_LABEL}</div>
             </div>
