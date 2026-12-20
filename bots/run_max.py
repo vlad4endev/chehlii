@@ -267,10 +267,12 @@ async def main() -> None:
 
     bot = Bot(settings.max_bot_token)
     outbox = asyncio.create_task(_outbox_loop(bot, dp))
+    texts_refresh = asyncio.create_task(texts.refresh_forever())
     try:
         await dp.start_polling(bot)
     finally:
         outbox.cancel()
+        texts_refresh.cancel()
         await backend.close()
         await redis.aclose()
 

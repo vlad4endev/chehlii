@@ -393,6 +393,7 @@ async def _setup_commands(bot: Bot) -> None:
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     await texts.load()
+    texts_refresh = asyncio.create_task(texts.refresh_forever())
     storage = RedisStorage.from_url(settings.redis_url)
     dp = Dispatcher(storage=storage)
     install_middlewares(dp)
@@ -426,6 +427,7 @@ async def main() -> None:
                 await tg_proxy.stop_local()
             await asyncio.sleep(1)
     finally:
+        await _cancel(texts_refresh)
         await backend.close()
         await tg_proxy.stop_local()
 
