@@ -1,6 +1,6 @@
 // API-клиент каталога. База берётся из VITE_API_BASE (по умолчанию — относительный
 // путь, который в dev проксируется Vite на живой backend, в prod — тот же origin/NPM).
-import type { CaseType } from './types'
+import type { CaseType, CatalogFilters, PortfolioItem } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '') + '/api/v1'
 
@@ -17,6 +17,28 @@ export async function fetchCatalog(): Promise<CaseType[]> {
   const res = await fetch(`${BASE}/catalog`)
   if (!res.ok) throw new Error(`Каталог недоступен (${res.status})`)
   return res.json()
+}
+
+// Лента коллекций и список моделей для фильтров каталога.
+export async function fetchCatalogFilters(): Promise<CatalogFilters> {
+  const res = await fetch(`${BASE}/catalog/filters`)
+  if (!res.ok) throw new Error(`Фильтры недоступны (${res.status})`)
+  return res.json()
+}
+
+/** Карточка «Кастомный чехол» (скрыта в каталоге): вход только со страницы «Свой принт». */
+export async function fetchCustomCase(): Promise<CaseType> {
+  const res = await fetch(`${BASE}/catalog/custom`)
+  if (!res.ok) throw new Error(`Карточка недоступна (${res.status})`)
+  return res.json()
+}
+
+// Галерея выполненных заказов (только с разрешением клиента на публикацию).
+export async function fetchPortfolio(): Promise<PortfolioItem[]> {
+  const res = await fetch(`${BASE}/miniapp/portfolio`)
+  if (!res.ok) throw new Error(`Галерея недоступна (${res.status})`)
+  const data = await res.json()
+  return Array.isArray(data) ? data : []
 }
 
 export interface ReviewItem {

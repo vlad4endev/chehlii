@@ -41,11 +41,13 @@ function useLogoUrl(): string | null | undefined {
   return logo
 }
 
-export function BrandLogo({ height = 28 }: { height?: number }) {
+// withMark={false} — только надпись «casetop», без фирменного знака (шапка мини-приложения, ТЗ v5).
+export function BrandLogo({ height = 28, withMark = true }: { height?: number; withMark?: boolean }) {
   const custom = useLogoUrl()
   if (custom) {
     return <img className="brand-logo" src={mediaUrl(custom) ?? ''} alt="casetop" style={{ height }} />
   }
+  if (!withMark) return <>casetop</>
   return (
     <>
       <img

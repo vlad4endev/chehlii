@@ -1,138 +1,237 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { CaseType } from '@ui/types'
-import { fetchCatalog, plural } from '@ui/api'
+import type { CaseType, Collection } from '@ui/types'
+import { fetchCatalog, fetchCatalogFilters, fetchCustomCase } from '@ui/api'
 import { BrandLogo } from '@ui/brand'
 import { CatalogView } from '@ui/CatalogView'
+import {
+  type CatalogFilterState,
+  DEFAULT_FILTERS,
+  collectionsFromItems,
+  modelsFromItems,
+  publicItems,
+} from '@ui/catalogFilter'
 
 import { isMax } from './max'
 import { isTelegram } from './telegram'
 import { useFavorites } from './store'
 import { CaseDetail } from './pages/CaseDetail'
+import { Catalog } from './pages/Catalog'
+import { CustomPrint } from './pages/CustomPrint'
+import { Home } from './pages/Home'
 import { Landing } from './pages/Landing'
 import { OrderHandoff } from './pages/OrderHandoff'
-import { Why } from './pages/Why'
 import { Reviews } from './pages/Reviews'
 import './landing.css'
 
 // В обычном браузере показываем полноценный лендинг.
-// В Telegram/MAX WebApp — исходный табовый интерфейс.
+// В Telegram/MAX WebApp — табовый интерфейс мини-приложения.
 const IN_BROWSER = !isTelegram() && !isMax()
 
-type Tab = 'catalog' | 'why' | 'reviews' | 'favorites'
+type Tab = 'home' | 'catalog' | 'reviews' | 'favorites'
+type Page = 'tabs' | 'custom-print'
 type Status = 'loading' | 'error' | 'ready'
 
-// Порядок вкладок: сначала инфо (Зачем вам, Отзывы), затем Каталог, потом Избранное.
+// ТЗ v5: вкладки с макета — Главная, Каталог, Отзывы, Избранное.
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'why', label: 'Зачем вам' },
-  { id: 'reviews', label: 'Отзывы' },
+  { id: 'home', label: 'Главная' },
   { id: 'catalog', label: 'Каталог' },
+  { id: 'reviews', label: 'Отзывы' },
   { id: 'favorites', label: 'Избранное' },
 ]
 
+const CUSTOM_CASE_ERROR = 'Не удалось открыть карточку — проверьте соединение и нажмите «Заказать» ещё раз.'
+
 export function App() {
-  const [tab, setTab] = useState<Tab>('why')
+  const [tab, setTab] = useState<Tab>('home')
+  const [page, setPage] = useState<Page>('tabs')
   const [items, setItems] = useState<CaseType[]>([])
   const [status, setStatus] = useState<Status>('loading')
+  const [collections, setCollections] = useState<Collection[] | null>(null)
+  const [models, setModels] = useState<string[] | null>(null)
+  const [filters, setFilters] = useState<CatalogFilterState>(DEFAULT_FILTERS)
   const [selected, setSelected] = useState<CaseType | null>(null)
   const [ordered, setOrdered] = useState<{ item: CaseType; model: string } | null>(null)
+  const [customCase, setCustomCase] = useState<CaseType | null>(null)
+  const [customLoading, setCustomLoading] = useState(false)
+  const [customError, setCustomError] = useState<string | null>(null)
+  const tabsScroll = useRef(0)
   const favorites = useFavorites()
 
   useEffect(() => {
     fetchCatalog()
       .then((data) => {
-        setItems(data)
+        // Каталог показывает только публичные дизайны, даже если сервер вернул лишнее.
+        setItems(publicItems(data))
         setStatus('ready')
       })
       .catch(() => setStatus('error'))
+    // Без фильтров с сервера каталог работает на значениях из самих дизайнов (без обложек).
+    fetchCatalogFilters()
+      .then((f) => {
+        setCollections(f.collections)
+        setModels(f.models)
+      })
+      .catch(() => {})
   }, [])
 
   const favItems = useMemo(() => items.filter((i) => favorites.ids.has(i.id)), [items, favorites.ids])
 
+  const openTab = useCallback((next: Tab) => {
+    setTab(next)
+    window.scrollTo({ top: 0 })
+  }, [])
+
+  const openCustomPrint = useCallback(() => {
+    tabsScroll.current = window.scrollY
+    setPage('custom-print')
+    window.scrollTo({ top: 0 })
+  }, [])
+
+  const closeCustomPrint = useCallback(() => {
+    setPage('tabs')
+    setCustomError(null)
+    // Возвращаем клиента туда, откуда он ушёл на «Свой принт».
+    requestAnimationFrame(() => window.scrollTo({ top: tabsScroll.current }))
+  }, [])
+
+  // «Заказать» на странице «Свой принт» → карточка «Кастомный чехол» прямо в мини-приложении.
+  const openCustomCase = useCallback(async () => {
+    if (customLoading) return
+    setCustomError(null)
+    if (customCase) {
+      setSelected(customCase)
+      return
+    }
+    setCustomLoading(true)
+    try {
+      const item = await fetchCustomCase()
+      setCustomCase(item)
+      setSelected(item)
+    } catch {
+      setCustomError(CUSTOM_CASE_ERROR)
+    } finally {
+      setCustomLoading(false)
+    }
+  }, [customCase, customLoading])
+
   // Обычный браузер → премиум-лендинг вместо мини-аппа.
   if (IN_BROWSER) return <Landing items={items} />
 
+  const catalogState = (
+    <>
+      {status === 'loading' && <div className="state">Загружаем каталог…</div>}
+      {status === 'error' && (
+        <div className="state">Не удалось загрузить каталог. Проверьте соединение и обновите страницу.</div>
+      )}
+    </>
+  )
+
   return (
     <div className="app">
-      <header className="header">
-        <div className="wordmark">
-          <BrandLogo height={30} />
-        </div>
-        <p className="tagline">
-          Индивидуальные чехлы <span className="serif-it">уникального дизайна</span> для вас и близких
-        </p>
-      </header>
-
-      <nav className="nav" aria-label="Разделы">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            className={`nav__tab${tab === t.id ? ' nav__tab--active' : ''}`}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-            {t.id === 'favorites' && favorites.ids.size > 0 && (
-              <span className="nav__count">{favorites.ids.size}</span>
-            )}
+      {page === 'custom-print' ? (
+        <header className="header header--sub">
+          <button type="button" className="backlink" onClick={closeCustomPrint}>
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Свой принт
           </button>
-        ))}
-      </nav>
+          <div className="wordmark">
+            <BrandLogo height={30} withMark={false} />
+          </div>
+        </header>
+      ) : (
+        <>
+          <header className="header">
+            <div className="wordmark">
+              <BrandLogo height={30} withMark={false} />
+            </div>
+            <p className="tagline">
+              Чехлы для iPhone с <span className="serif-it">дизайнерским или индивидуальным</span> принтом от
+              Кейстоп
+            </p>
+          </header>
+
+          <nav className="nav" aria-label="Разделы">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`nav__tab${tab === t.id ? ' nav__tab--active' : ''}`}
+                aria-current={tab === t.id ? 'page' : undefined}
+                onClick={() => openTab(t.id)}
+              >
+                {t.label}
+                {t.id === 'favorites' && favorites.ids.size > 0 && (
+                  <span className="nav__count">{favorites.ids.size}</span>
+                )}
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
 
       <main className="main">
-        {status === 'loading' && <div className="state">Загружаем каталог…</div>}
-        {status === 'error' && (
-          <div className="state">
-            Не удалось загрузить каталог. Проверьте соединение и обновите страницу.
-          </div>
+        {page === 'custom-print' && (
+          <CustomPrint
+            onBack={closeCustomPrint}
+            onOrder={openCustomCase}
+            ordering={customLoading}
+            orderError={customError}
+            covered={selected !== null || ordered !== null}
+          />
         )}
 
-        {status === 'ready' && tab === 'catalog' && (
-          <>
-            <section className="hero">
-              <div className="hero__glow" aria-hidden="true" />
-              <div className="hero__orb" aria-hidden="true">
-                <span>c</span>
-              </div>
-              <span className="meta hero__eyebrow">
-                {items.length} {plural(items.length, ['тип', 'типа', 'типов'])} · под вас
-              </span>
-              <h2 className="hero__title">
-                Носите то, что <span className="serif-it">только ваше</span>
-              </h2>
-              <p className="hero__sub">Дизайнерские чехлы с гравировкой и авторским принтом.</p>
-            </section>
-            <CatalogView
-              items={items}
-              favorites={favorites.ids}
-              onOpen={setSelected}
-              onToggleFavorite={(i) => favorites.toggle(i.id)}
-            />
-          </>
+        {page === 'tabs' && tab === 'home' && (
+          <Home items={items} onOpenCatalog={() => openTab('catalog')} onOpenCustomPrint={openCustomPrint} />
         )}
 
-        {status === 'ready' && tab === 'favorites' && (
+        {page === 'tabs' && tab === 'catalog' && (
           <>
-            <div className="pagehead">
-              <span className="meta">Избранное · {favItems.length}</span>
-              <h2 className="pagehead__title">Сохранённое</h2>
-            </div>
-            {favItems.length ? (
-              <CatalogView
-                items={favItems}
+            {catalogState}
+            {status === 'ready' && (
+              <Catalog
+                items={items}
+                collections={collections ?? collectionsFromItems(items)}
+                models={models ?? modelsFromItems(items)}
+                filters={filters}
+                onFiltersChange={setFilters}
                 favorites={favorites.ids}
                 onOpen={setSelected}
                 onToggleFavorite={(i) => favorites.toggle(i.id)}
               />
-            ) : (
-              <div className="state">
-                Пока пусто. Нажмите на сердечко у чехла в каталоге — он появится здесь.
-              </div>
             )}
           </>
         )}
 
-        {tab === 'why' && <Why />}
-        {tab === 'reviews' && <Reviews />}
+        {page === 'tabs' && tab === 'favorites' && (
+          <>
+            {catalogState}
+            {status === 'ready' && (
+              <>
+                <div className="pagehead">
+                  <span className="meta">Избранное · {favItems.length}</span>
+                  <h2 className="pagehead__title">Сохранённое</h2>
+                </div>
+                {favItems.length ? (
+                  <CatalogView
+                    items={favItems}
+                    favorites={favorites.ids}
+                    onOpen={setSelected}
+                    onToggleFavorite={(i) => favorites.toggle(i.id)}
+                  />
+                ) : (
+                  <div className="state">
+                    Пока пусто. Нажмите на сердечко у чехла в каталоге — он появится здесь.
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {page === 'tabs' && tab === 'reviews' && <Reviews />}
       </main>
 
       {selected && (

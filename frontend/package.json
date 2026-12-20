@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "npm run dev -w @casetop/miniapp",
     "build": "npm run build -w @casetop/miniapp",
-    "lint": "npm run lint -w @casetop/miniapp"
+    "lint": "npm run lint -w @casetop/miniapp",
+    "test": "npm run test -w @casetop/miniapp"
   }
 }
