@@ -189,3 +189,40 @@ async def test_screenshot_scenario_discount_then_human_then_chat(world) -> None:
     texts = _ingested_texts(world)
     assert any("Привет" in t for t in texts) and any("Подскажите" in t for t in texts)
     assert not any("Промокод не найден" in s for s in world.sent)
+
+
+async def test_first_message_after_calling_human_gets_handed_over_ack(world) -> None:
+    """«Позвать человека» → одна отбивка «данные передали» на первую реплику, дальше тишина."""
+    chat = Chat_()
+    await chat.seed(None)
+    await chat.say(BTN_HELP)
+    await chat.say("Ваш сервис доставки тупит")
+    await chat.say("Верните деньги")
+    assert world.sent.count("msg_help_sent") == 1
+    assert world.sent[-1] == "msg_help_sent"  # на вторую реплику бот уже молчит
+
+
+async def test_handed_over_ack_mid_scenario(world) -> None:
+    chat = Chat_()
+    await chat.seed(OrderFlow.delivery_city, order_id=5, delivery_mode="pvz")
+    await chat.say(BTN_HELP)
+    await chat.say("Хочу уточнить доставку")
+    await chat.say("И ещё вопрос")
+    assert world.sent.count("msg_help_sent") == 1
+
+
+async def test_handed_over_ack_rearms_on_each_call(world) -> None:
+    chat = Chat_()
+    await chat.seed(None)
+    await chat.say(BTN_HELP)
+    await chat.say("Вопрос 1")
+    await chat.say(BTN_HELP)
+    await chat.say("Вопрос 2")
+    assert world.sent.count("msg_help_sent") == 2
+
+
+async def test_no_handed_over_ack_without_calling_human(world) -> None:
+    chat = Chat_()
+    await chat.seed(OrderFlow.consulting)
+    await chat.say("Просто пишу")
+    assert "msg_help_sent" not in world.sent

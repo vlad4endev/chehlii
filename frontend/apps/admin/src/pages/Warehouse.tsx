@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError } from '../api'
+import { useAutoRefresh } from '../useAutoRefresh'
 import { useModalA11y } from '../useModalA11y'
 import { useAuth } from '../auth'
 import {
@@ -30,6 +31,8 @@ export function Warehouse() {
   const [components, setComponents] = useState<StockComponent[]>([])
   const [models, setModels] = useState<string[]>([])
   const [refreshKey, setRefreshKey] = useState(0)
+  // Фоновое обновление журнала: без сброса подгруженных страниц и без спиннера.
+  const [pollKey, setPollKey] = useState(0)
   const [pending, setPending] = useState<PendingOrder[]>([])
   const [availability, setAvailability] = useState<Availability | null>(null)
   const [loading, setLoading] = useState(true)
@@ -52,7 +55,7 @@ export function Warehouse() {
   const loadedOnce = useRef(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
 
-  async function reload() {
+  async function reload(background = false) {
     const firstLoad = !loadedOnce.current
     if (firstLoad) {
       setLoading(true)
@@ -69,7 +72,8 @@ export function Warehouse() {
       setPending(waiting)
       setComponents(comps)
       setModels(mdl)
-      setRefreshKey((k) => k + 1) // журнал подтянет новые записи, сохранив свои фильтры
+      if (background) setPollKey((k) => k + 1)
+      else setRefreshKey((k) => k + 1) // журнал подтянет новые записи, сохранив свои фильтры
       loadedOnce.current = true
       setRefreshError(null)
     } catch (e) {
@@ -84,6 +88,12 @@ export function Warehouse() {
   useEffect(() => {
     reload()
   }, [])
+
+  // Списания по оплаченным заказам и операции коллег появляются без F5. Пока открыто окно
+  // операции, не обновляем: после сохранения оно само перезагрузит склад.
+  const dialogOpen =
+    editRow != null || supplyFor !== undefined || inventoryOpen || addOpen || modelsOpen || purchaseOpen
+  useAutoRefresh(() => reload(true), !loading && !error && !dialogOpen)
 
   // Сообщение об успехе само пропадает, чтобы не копились старые.
   useEffect(() => {
@@ -169,7 +179,7 @@ export function Warehouse() {
             />
           </section>
 
-          <MovementsLog refreshKey={refreshKey} canReverse={isAdmin} onChanged={reload} />
+          <MovementsLog refreshKey={refreshKey} pollKey={pollKey} canReverse={isAdmin} onChanged={reload} />
         </>
       )}
 

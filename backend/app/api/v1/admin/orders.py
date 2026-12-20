@@ -231,7 +231,7 @@ def _forward_statuses(current: OrderStatus) -> list[OrderStatus]:
 
 
 def _allowed_next(order: Order, role: AdminRole) -> list[StatusOption]:
-    """Статусы для обычного select. Макетные — только через «Загрузить и отправить»."""
+    """Статусы для обычного select. Макетные — только через «Отправить клиенту»."""
     nxt = [s for s in _forward_statuses(order.status) if s not in MOCKUP_STATUSES]
     if role == AdminRole.PRINTER:
         return []
@@ -637,7 +637,7 @@ async def change_status(
     if not forced and payload.status in MOCKUP_STATUSES and payload.status != order.status:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Статус макета ставится при загрузке файла («Загрузить и отправить»), а не вручную.",
+            "Статус макета ставится при отправке файла («Отправить клиенту»), а не вручную.",
         )
     if (
         not forced
