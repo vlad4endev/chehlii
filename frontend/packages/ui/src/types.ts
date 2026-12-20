@@ -15,4 +15,27 @@ export interface CaseType {
   photo_url: string | null
   client_price: number
   models: CaseModel[]
+  // Витрина каталога (ТЗ v5). Необязательны: старый бэкенд их не отдаёт.
+  collection_id?: number | null
+  collection_name?: string | null
+  created_at?: string | null // ISO — «Сначала новые»
+  popularity?: number // «Популярные»
+}
+
+/** Коллекция готовых дизайнов — миниатюра в ленте «Коллекции». */
+export interface Collection {
+  id: number
+  name: string
+  cover_url: string | null
+}
+
+export interface CatalogFilters {
+  collections: Collection[]
+  models: string[] // модели iPhone, для которых есть дизайны, в порядке канона
+}
+
+/** Выполненный заказ в галерее «Что мы делаем». */
+export interface PortfolioItem {
+  image_url: string
+  caption: string
 }

@@ -54,6 +54,8 @@ export function CaseDetail({
   onOrdered: (model: string) => void
 }) {
   const caseType = item.is_custom ? 'custom' : 'standard'
+  // «Кастомный чехол» скрыт из каталога, а значит и из «Избранного» — сердечко ему не нужно.
+  const canFavorite = !item.is_custom
   const available = item.models.filter((m) => m.is_available)
   const groups = useMemo(() => groupByGeneration(available), [available])
   const [model, setModel] = useState<string | null>(null)
@@ -211,16 +213,20 @@ export function CaseDetail({
           </svg>
         </button>
         <span className={`meta${item.is_custom ? ' meta--accent' : ''}`}>
-          {item.is_custom ? 'Кастом' : 'Минимализм'}
+          {item.is_custom ? 'Свой принт' : (item.collection_name ?? '')}
         </span>
-        <button
-          className={`iconbtn${isFavorite ? ' iconbtn--on' : ''}`}
-          onClick={onToggleFavorite}
-          aria-pressed={isFavorite}
-          aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
-        >
-          <HeartIcon filled={isFavorite} />
-        </button>
+        {canFavorite ? (
+          <button
+            className={`iconbtn${isFavorite ? ' iconbtn--on' : ''}`}
+            onClick={onToggleFavorite}
+            aria-pressed={isFavorite}
+            aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
+          >
+            <HeartIcon filled={isFavorite} />
+          </button>
+        ) : (
+          <span className="iconbtn iconbtn--spacer" aria-hidden="true" />
+        )}
       </div>
 
       <div className="sheet__scroll">
@@ -293,14 +299,16 @@ export function CaseDetail({
       {!isTelegram() && (
         <>
           <div className="sheet__actions">
-            <button
-              className="btn btn--icon"
-              onClick={onToggleFavorite}
-              aria-pressed={isFavorite}
-              aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
-            >
-              <HeartIcon filled={isFavorite} />
-            </button>
+            {canFavorite && (
+              <button
+                className="btn btn--icon"
+                onClick={onToggleFavorite}
+                aria-pressed={isFavorite}
+                aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
+              >
+                <HeartIcon filled={isFavorite} />
+              </button>
+            )}
             <button
               className={`btn btn--primary${model || createdOrderId !== null ? '' : ' btn--await'}`}
               onClick={onActionClick}
