@@ -383,7 +383,7 @@ export function Consult() {
                                 <img src={mediaUrl(item.url)} alt="" />
                               </a>
                             ) : item.type === 'audio' ? (
-                              <audio key={i} controls src={mediaUrl(item.url)} />
+                              <audio key={i} controls preload="metadata" src={mediaUrl(item.url)} />
                             ) : item.type === 'video' ? (
                               <video key={i} controls src={mediaUrl(item.url)} />
                             ) : (
