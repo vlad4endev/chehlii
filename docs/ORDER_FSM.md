@@ -6,7 +6,8 @@
 ## Диаграмма переходов
 
 ```
-case_type_selected → model_selected → case_confirmed
+case_type_selected → model_selected → case_confirmed      (до «Подтвердить» — черновик, в CRM не виден)
+                      model_selected → draft_cancelled     (клиент нажал «Назад»; в CRM не виден)
    ├─ (Стандарт) → prepayment_issued
    └─ (Кастом)   → materials_submitted → prepayment_issued
 
@@ -22,6 +23,14 @@ postpayment_paid → delivery_service_selection → delivery_address_selection
    → delivery_payment ─(webhook)→ shipped ─(webhook)→ delivered
    → review_offered → review_received
 ```
+
+## Черновик и CRM
+
+Заказ из мини-приложения создаётся в статусе `model_selected` — это черновик.
+Админка (список, экспорт, дашборд, счётчики клиентов) черновики и `draft_cancelled`
+не показывает (`app/services/order_drafts.py`, `not_draft()`).
+В CRM заказ попадает, когда клиент нажимает «Подтвердить» (`POST /orders/{id}/confirm`)
+или, для старых ботов, когда бот запрашивает ссылку на оплату.
 
 ## Кто меняет статус
 

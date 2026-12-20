@@ -22,6 +22,7 @@ from app.enums import Channel
 from app.models.client import Client
 from app.models.order import Order
 from app.services import pricing
+from app.services.order_drafts import not_draft
 
 router = APIRouter()
 
@@ -118,7 +119,7 @@ def _to_out(c: Client, orders: int) -> ClientOut:
 
 async def _orders_counts(session: AsyncSession) -> dict[int, int]:
     rows = await session.execute(
-        select(Order.client_id, func.count(Order.id)).group_by(Order.client_id)
+        select(Order.client_id, func.count(Order.id)).where(not_draft()).group_by(Order.client_id)
     )
     return dict(rows.all())
 
@@ -203,7 +204,9 @@ async def get_client(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> ClientOut:
     c = await _get_or_404(session, client_id)
-    n = await session.scalar(select(func.count(Order.id)).where(Order.client_id == client_id))
+    n = await session.scalar(
+        select(func.count(Order.id)).where(Order.client_id == client_id, not_draft())
+    )
     return _to_out(c, n or 0)
 
 
@@ -226,7 +229,9 @@ async def update_discounts(
         )
     )
     await session.commit()
-    n = await session.scalar(select(func.count(Order.id)).where(Order.client_id == client_id))
+    n = await session.scalar(
+        select(func.count(Order.id)).where(Order.client_id == client_id, not_draft())
+    )
     return _to_out(c, n or 0)
 
 

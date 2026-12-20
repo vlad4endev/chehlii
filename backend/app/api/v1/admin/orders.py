@@ -38,6 +38,7 @@ from app.services import (
     yandex_disk,
 )
 from app.services import order_state_machine as fsm
+from app.services.order_drafts import not_draft
 from app.services.order_status_notify import (
     MOCKUP_STATUSES,
     NotifyResult,
@@ -69,6 +70,7 @@ STATUS_LABELS: dict[str, str] = {
     "postpayment_issued": "Постоплата выставлена",
     "postpayment_paid": "Постоплата прошла",
     "cancelled": "Отменён",
+    "draft_cancelled": "Черновик отменён клиентом",
     "delivery_service_selection": "Выбор службы доставки",
     "delivery_address_selection": "Выбор адреса",
     "delivery_payment": "Оплата доставки",
@@ -214,7 +216,7 @@ _PIPELINE: list[OrderStatus] = [
 ]
 _PIPELINE_POS = {s: i for i, s in enumerate(_PIPELINE)}
 # Финальные статусы — двигаться дальше некуда.
-_FINAL = {OrderStatus.CANCELLED, OrderStatus.REVIEW_RECEIVED}
+_FINAL = {OrderStatus.CANCELLED, OrderStatus.DRAFT_CANCELLED, OrderStatus.REVIEW_RECEIVED}
 
 
 def _forward_statuses(current: OrderStatus) -> list[OrderStatus]:
@@ -255,7 +257,7 @@ async def list_orders(
         .join(Client, Order.client_id == Client.id)
         .outerjoin(CaseType, Order.case_type_id == CaseType.id)
         .options(selectinload(CaseType.models))
-        .where(Order.deleted_at.is_(None))
+        .where(Order.deleted_at.is_(None), not_draft())
         .order_by(Order.created_at.desc())
     )
     if status_filter:
@@ -290,7 +292,7 @@ async def export_xlsx(
         select(Order, Client, CaseType)
         .join(Client, Order.client_id == Client.id)
         .outerjoin(CaseType, Order.case_type_id == CaseType.id)
-        .where(Order.deleted_at.is_(None), Order.is_test.is_(False))
+        .where(Order.deleted_at.is_(None), Order.is_test.is_(False), not_draft())
         .order_by(Order.id)
     )
     wb = Workbook()

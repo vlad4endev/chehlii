@@ -28,6 +28,7 @@ from app.models.engagement import Review
 from app.models.messaging import Broadcast
 from app.models.order import Order
 from app.services import stock_availability, stock_pending
+from app.services.order_drafts import not_draft
 
 router = APIRouter()
 
@@ -134,7 +135,7 @@ async def dashboard_stats(user: CurrentAdmin, session: Session) -> StatsOut:
 
     orders = (
         await session.scalars(
-            select(Order).where(Order.deleted_at.is_(None), Order.is_test.is_(False))
+            select(Order).where(Order.deleted_at.is_(None), Order.is_test.is_(False), not_draft())
         )
     ).all()
     total = len(orders)
@@ -258,6 +259,7 @@ async def dashboard_stats(user: CurrentAdmin, session: Session) -> StatsOut:
                 Order.is_test.is_(False),
                 Order.model_name.is_not(None),
                 Order.status != S.CANCELLED,
+                not_draft(),
             )
             .group_by(Order.model_name)
             .order_by(func.count(Order.id).desc())
@@ -270,7 +272,7 @@ async def dashboard_stats(user: CurrentAdmin, session: Session) -> StatsOut:
         await session.execute(
             select(Order, Client)
             .join(Client, Client.id == Order.client_id)
-            .where(Order.deleted_at.is_(None), Order.is_test.is_(False))
+            .where(Order.deleted_at.is_(None), Order.is_test.is_(False), not_draft())
             .order_by(Order.id.desc())
             .limit(6)
         )

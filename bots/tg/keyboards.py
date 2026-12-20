@@ -12,7 +12,7 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-from bots.core import delivery
+from bots.core import delivery, draft, resume
 from bots.core.config import settings
 from bots.core.payments import PayButton
 
@@ -20,6 +20,9 @@ from bots.core.payments import PayButton
 BTN_CATALOG = "🛍 Каталог чехлов"
 BTN_HELP = "🙋 Позвать человека"
 BTN_DISCOUNT = "🎁 Моя скидочная программа"
+BTN_ORDERS = "📋 Мои заказы"
+# Старая кнопка: у вернувшихся клиентов reply-клавиатура со «Мои оплаты» живёт до
+# следующего меню — её нажатие обрабатываем так же, как «Мои заказы».
 BTN_PAYMENTS = "💳 Мои оплаты"
 BTN_DELIVERIES = "📦 Мои доставки"
 BTN_PHONE_MANUAL = "✏️ Ввести другой номер"
@@ -60,7 +63,7 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
         keyboard=[
             [catalog_btn],
             [KeyboardButton(text=BTN_DISCOUNT)],
-            [KeyboardButton(text=BTN_PAYMENTS), KeyboardButton(text=BTN_DELIVERIES)],
+            [KeyboardButton(text=BTN_ORDERS), KeyboardButton(text=BTN_DELIVERIES)],
             [KeyboardButton(text=BTN_HELP)],
         ],
         resize_keyboard=True,
@@ -78,12 +81,14 @@ def phone_confirm_kb() -> InlineKeyboardMarkup:
     )
 
 
-def confirm_kb() -> InlineKeyboardMarkup:
+def confirm_kb(order_id: int | None = None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="✅ Подтвердить", callback_data="order:confirm"),
-                InlineKeyboardButton(text="↩️ Назад", callback_data="order:cancel"),
+                InlineKeyboardButton(
+                    text="✅ Подтвердить", callback_data=draft.confirm_data(order_id)
+                ),
+                InlineKeyboardButton(text="↩️ Назад", callback_data=draft.cancel_data(order_id)),
             ]
         ]
     )
@@ -233,5 +238,19 @@ def delivery_orders_kb(orders: list[dict]) -> InlineKeyboardMarkup:
                 )
             ]
             for o in orders[:5]
+        ]
+    )
+
+
+def resume_kb(orders: list[dict]) -> InlineKeyboardMarkup:
+    """«▶️ Продолжить заказ #N» — по кнопке на каждый незавершённый заказ."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=resume.button_label(o), callback_data=f"{resume.CB_PREFIX}{o['id']}"
+                )
+            ]
+            for o in orders[: resume.MAX_BUTTONS]
         ]
     )

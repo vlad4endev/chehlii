@@ -18,11 +18,14 @@ from bots.tg.keyboards import (
     BTN_DELIVERIES,
     BTN_DISCOUNT,
     BTN_HELP,
+    BTN_ORDERS,
     BTN_PAYMENTS,
 )
 from bots.tg.states import OrderFlow
 
-_MENU_TEXTS = {BTN_HELP, BTN_CATALOG, BTN_DISCOUNT, BTN_PAYMENTS, BTN_DELIVERIES}
+_MENU_TEXTS = {
+    BTN_HELP, BTN_CATALOG, BTN_DISCOUNT, BTN_ORDERS, BTN_PAYMENTS, BTN_DELIVERIES
+}
 
 
 def is_plain_text(msg: Message) -> bool:

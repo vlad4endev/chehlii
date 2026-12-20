@@ -22,7 +22,7 @@ from aiogram.types import (
     User,
 )
 
-from bots.core import consult, delivery, payments, review
+from bots.core import consult, delivery, draft, payments, resume, review
 from bots.core.backend import OutOfStock, backend
 from bots.core.fetch_media import fetch_bytes
 from bots.core.help_ack import HELP_ACK_CODE, arm_help_ack, take_help_ack
@@ -34,6 +34,7 @@ from bots.tg.keyboards import (
     BTN_DELIVERIES,
     BTN_DISCOUNT,
     BTN_HELP,
+    BTN_ORDERS,
     BTN_PAYMENTS,
     BTN_PHONE_MANUAL,
     confirm_kb,
@@ -51,12 +52,15 @@ from bots.tg.keyboards import (
     pay_kb,
     phone_confirm_kb,
     pick_order_kb,
+    resume_kb,
 )
 from bots.tg.states import OrderFlow
 
 router = Router()
 CHANNEL = "tg"
-_MENU_TEXTS = {BTN_HELP, BTN_CATALOG, BTN_DISCOUNT, BTN_PAYMENTS, BTN_DELIVERIES}
+_MENU_TEXTS = {
+    BTN_HELP, BTN_CATALOG, BTN_DISCOUNT, BTN_ORDERS, BTN_PAYMENTS, BTN_DELIVERIES
+}
 
 # Состояния, где свободный текст — не ввод сценария (переслать менеджеру).
 _OFFSCRIPT_STATES = {
@@ -204,6 +208,26 @@ async def on_start(msg: Message, state: FSMContext) -> None:
     )
     await _send_start_media(msg, code, greeting)
     await backend.mark_journey(client["id"], code)
+    await _offer_resume(msg, client)
+
+
+async def _active_orders(client_id: int) -> list[dict] | None:
+    """Незавершённые заказы клиента. None — backend недоступен (не путать с «нет заказов»)."""
+    try:
+        return await backend.client_orders(client_id, scope="active")
+    except Exception:  # noqa: BLE001
+        logging.warning("tg: не удалось получить заказы клиента %s", client_id, exc_info=True)
+        return None
+
+
+async def _offer_resume(msg: Message, client: dict) -> None:
+    """После приветствия: есть заказ в работе — предложить вернуться к нему кнопкой.
+
+    Шаг сценария /start стирает, а заказ в базе остаётся: клиент, удаливший чат,
+    иначе не найдёт дорогу к оплате, макету или доставке."""
+    orders = await _active_orders(client["id"])
+    if orders:
+        await msg.answer(resume.start_text(orders), reply_markup=resume_kb(orders))
 
 
 async def _apply_phone(
@@ -339,7 +363,7 @@ async def _confirm_order(
             model=order["model_name"],
             price=_fmt_price(order["client_price"]),
         ),
-        reply_markup=confirm_kb(),
+        reply_markup=confirm_kb(order["id"]),
     )
     await backend.mark_journey(client_id, "msg_005аб")
     if paused:
@@ -473,19 +497,33 @@ def _order_prefix(order_id: int | str | None) -> str:
     return f"Заказ #{order_id}: "
 
 
-@router.callback_query(F.data == "order:confirm")
+def _state_order_id(data: dict) -> int | None:
+    try:
+        return int(data["order_id"]) if data.get("order_id") else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def _button_order_id(cb: CallbackQuery, data: dict, client_id: int) -> int | None | bool:
+    """Номер заказа из кнопки, иначе из диалога. False — чужой или завершённый заказ."""
+    from_button = draft.order_id_in(cb.data)
+    current = _state_order_id(data)
+    if from_button is None or from_button == current:
+        return current
+    if not await draft.owned(client_id, from_button):
+        return False
+    return from_button
+
+
+@router.callback_query(F.data.func(draft.is_confirm))
 async def on_confirm(cb: CallbackQuery, state: FSMContext) -> None:
     data = await state.get_data()
-    order_id = data.get("order_id")
-    is_custom = bool(data.get("is_custom", False))
-    if order_id:
-        try:
-            order = await backend.get_order(int(order_id))
-            if order is not None:
-                is_custom = bool(order.get("is_custom", is_custom))
-                await state.update_data(is_custom=is_custom, order_id=int(order_id))
-        except Exception:  # noqa: BLE001
-            logging.warning("tg: не удалось перечитать заказ #%s", order_id, exc_info=True)
+    u = cb.from_user
+    client = await backend.upsert_client(CHANNEL, str(u.id), nickname=(u.username or u.full_name))
+    order_id = await _button_order_id(cb, data, client["id"])
+    if order_id is False:
+        await cb.answer("Этот заказ уже не в работе", show_alert=True)
+        return
     if not order_id:
         await state.clear()
         await _replace_or_send(
@@ -493,8 +531,24 @@ async def on_confirm(cb: CallbackQuery, state: FSMContext) -> None:
         )
         await cb.answer("Сессия истекла", show_alert=True)
         return
-    u = cb.from_user
-    client = await backend.upsert_client(CHANNEL, str(u.id), nickname=(u.username or u.full_name))
+    # Черновик → заказ: только теперь он появляется в CRM.
+    res = await draft.confirm(int(order_id))
+    if res.cancelled_text:
+        if _state_order_id(data) == int(order_id):
+            await state.clear()
+        await _replace_or_send(cb.message, res.cancelled_text)
+        await cb.answer()
+        return
+    is_custom = bool(data.get("is_custom", False))
+    order = res.order
+    if order is None:
+        try:
+            order = await backend.get_order(int(order_id))
+        except Exception:  # noqa: BLE001
+            logging.warning("tg: не удалось перечитать заказ #%s", order_id, exc_info=True)
+    if order is not None:
+        is_custom = bool(order.get("is_custom", is_custom))
+    await state.update_data(is_custom=is_custom, order_id=int(order_id))
     if is_custom:
         await state.set_state(OrderFlow.waiting_materials)
         await state.update_data(materials_text="", materials_files=[])
@@ -515,10 +569,26 @@ async def on_confirm(cb: CallbackQuery, state: FSMContext) -> None:
     await cb.answer()
 
 
-@router.callback_query(F.data == "order:cancel")
+@router.callback_query(F.data.func(draft.is_cancel))
 async def on_cancel(cb: CallbackQuery, state: FSMContext) -> None:
-    await state.clear()
-    await _replace_or_send(cb.message, "Заказ отменён. Вы в главном меню.")
+    """«Назад» до подтверждения: черновик отменяется в базе и в CRM не попадёт."""
+    data = await state.get_data()
+    u = cb.from_user
+    client = await backend.upsert_client(CHANNEL, str(u.id), nickname=(u.username or u.full_name))
+    order_id = await _button_order_id(cb, data, client["id"])
+    if order_id is False:
+        await cb.answer("Этот заказ уже не в работе", show_alert=True)
+        return
+    if not order_id:
+        await state.clear()
+        await _replace_or_send(cb.message, "Вы в главном меню.")
+        await cb.answer()
+        return
+    reset, text = await draft.cancel_text(int(order_id))
+    if reset and _state_order_id(data) == int(order_id):
+        await state.clear()
+    # Без reply-клавиатуры: правим это же сообщение и убираем под ним кнопки.
+    await _replace_or_send(cb.message, text)
     await cb.answer()
 
 
@@ -679,24 +749,85 @@ async def on_promo_code(msg: Message, state: FSMContext) -> None:
     )
 
 
-@router.message(F.text == BTN_PAYMENTS)
-async def on_payments(msg: Message, state: FSMContext) -> None:
+@router.message(F.text.in_({BTN_ORDERS, BTN_PAYMENTS}))
+async def on_orders(msg: Message, state: FSMContext) -> None:
+    """«Мои заказы»: заказы в работе со статусом и кнопкой «Продолжить» у каждого."""
     client = await _client(msg)
-    try:
-        orders = await backend.client_orders(client["id"])
-    except Exception:  # noqa: BLE001
-        orders = []
-    if not orders:
-        await msg.answer("Пока нет заказов.", reply_markup=main_menu_kb())
-        return
-    lines = ["Ваши заказы и оплаты:\n"]
-    for o in orders[:20]:
-        price = o.get("final_price") or o.get("client_price") or "—"
-        pay = o.get("payment_status") or "—"
-        lines.append(
-            f"#{o['id']} · {o.get('status_label') or o.get('status')} · {price} · оплата: {pay}"
+    orders = await _active_orders(client["id"])
+    if orders is None:
+        await msg.answer(
+            "Не получилось загрузить заказы — попробуйте через минуту "
+            "или нажмите «Позвать человека».",
+            reply_markup=main_menu_kb(),
         )
-    await msg.answer("\n".join(lines), reply_markup=main_menu_kb())
+        return
+    if not orders:
+        await msg.answer(resume.list_text(orders), reply_markup=main_menu_kb())
+        return
+    await msg.answer(resume.list_text(orders), reply_markup=resume_kb(orders))
+
+
+@router.callback_query(F.data.startswith(resume.CB_PREFIX))
+async def on_resume(cb: CallbackQuery, state: FSMContext) -> None:
+    """«▶️ Продолжить заказ #N»: вернуть клиента на шаг заказа по его статусу."""
+    order_id = resume.order_id_of(cb.data)
+    if order_id is None or cb.message is None:
+        await cb.answer()
+        return
+    u = cb.from_user
+    client = await backend.upsert_client(CHANNEL, str(u.id), nickname=(u.username or u.full_name))
+    orders = await _active_orders(client["id"])
+    if orders is None:
+        await cb.answer("Не получилось загрузить заказ, попробуйте ещё раз", show_alert=True)
+        return
+    order = resume.find(orders, order_id)
+    if order is None:
+        # Чужой id или заказ уже завершён/отменён — по id ничего не открываем.
+        await cb.answer("Этот заказ уже не в работе", show_alert=True)
+        return
+    await cb.answer()
+    await _resume_order(cb.message, state, client, order)
+
+
+async def _resume_order(message: Message, state: FSMContext, client: dict, order: dict) -> None:
+    p = resume.plan(order)
+    oid = int(order["id"])
+    if p.step == resume.Step.CONFIRM:
+        if not client.get("phone"):
+            await _ask_contact_for_order(message, state, client["id"], oid)
+            return
+        try:
+            full = await backend.get_order(oid)
+        except Exception:  # noqa: BLE001
+            full = None
+        if not full:
+            await message.answer("Не нашли заказ. Откройте каталог и выберите чехол снова.")
+            return
+        await _confirm_order(message, state, client["id"], full)
+        return
+    if p.step == resume.Step.PAY:
+        b = await payments.block(oid, p.pay_kind or "prepayment")
+        await message.answer(f"{p.text}\n\n{b.text}", reply_markup=_pay_markup(b))
+        return
+    if p.step == resume.Step.MOCKUP:
+        try:
+            queued = await backend.resend_mockup(oid)
+        except Exception:  # noqa: BLE001
+            logging.warning("tg: не удалось переотправить макет #%s", oid, exc_info=True)
+            queued = False
+        if not queued:
+            await message.answer(
+                f"Заказ #{oid}: не получилось прислать макет автоматически. "
+                "Нажмите «Позвать человека» — менеджер пришлёт его сюда.",
+                reply_markup=main_menu_kb(),
+            )
+            return
+        await message.answer(p.text)
+        return
+    if p.step == resume.Step.DELIVERY:
+        await message.answer(p.text, reply_markup=delivery_start_kb(oid))
+        return
+    await message.answer(p.text, reply_markup=main_menu_kb())
 
 
 @router.message(F.text == BTN_DELIVERIES)
