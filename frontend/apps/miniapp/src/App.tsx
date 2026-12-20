@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { CaseType, Collection } from '@ui/types'
-import { fetchCatalog, fetchCatalogFilters, fetchCustomCase } from '@ui/api'
+import { NO_MINIAPP_IMAGES, type CaseType, type Collection, type MiniappImages } from '@ui/types'
+import { fetchCatalog, fetchCatalogFilters, fetchCustomCase, fetchMiniappImages } from '@ui/api'
 import { BrandLogo } from '@ui/brand'
 import { CatalogView } from '@ui/CatalogView'
 import {
@@ -56,6 +56,7 @@ export function App() {
   const [customLoading, setCustomLoading] = useState(false)
   const [customError, setCustomError] = useState<string | null>(null)
   const tabsScroll = useRef(0)
+  const [images, setImages] = useState<MiniappImages>(NO_MINIAPP_IMAGES)
   const favorites = useFavorites()
 
   useEffect(() => {
@@ -72,6 +73,10 @@ export function App() {
         setCollections(f.collections)
         setModels(f.models)
       })
+      .catch(() => {})
+    // Фото блоков задаёт заказчик в админке; без них остаются встроенные заглушки.
+    fetchMiniappImages()
+      .then(setImages)
       .catch(() => {})
   }, [])
 
@@ -180,11 +185,12 @@ export function App() {
             ordering={customLoading}
             orderError={customError}
             covered={selected !== null || ordered !== null}
+            images={images}
           />
         )}
 
         {page === 'tabs' && tab === 'home' && (
-          <Home items={items} onOpenCatalog={() => openTab('catalog')} onOpenCustomPrint={openCustomPrint} />
+          <Home items={items} images={images} onOpenCatalog={() => openTab('catalog')} onOpenCustomPrint={openCustomPrint} />
         )}
 
         {page === 'tabs' && tab === 'catalog' && (

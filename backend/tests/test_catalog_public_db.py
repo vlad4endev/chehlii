@@ -205,3 +205,37 @@ async def test_admin_collections_crud(session) -> None:
     await col_api.delete_collection(created.id, None, session)
     await session.refresh(ct)
     assert ct.collection_id is None  # дизайн остаётся в каталоге без коллекции
+
+
+async def test_miniapp_images_empty_by_default_and_saved(session) -> None:
+    from app.api.v1.admin import miniapp as admin_miniapp
+    from app.services import miniapp_images as mi
+
+    row = await session.get(IntegrationSetting, mi.KEY)
+    if row is not None:
+        await session.delete(row)
+        await session.flush()
+    assert await miniapp_api.get_images(session) == mi.MiniappImages()
+
+    saved = await admin_miniapp.save_images(
+        mi.MiniappImages(home_catalog="/media/home.jpg", tech_mirror=""), None, session
+    )
+
+    # Пустая строка из формы — «картинки нет», а не пустой URL.
+    assert saved.tech_mirror is None
+    public = await miniapp_api.get_images(session)
+    assert public.home_catalog == "/media/home.jpg"
+    assert public.tech_mirror is None
+
+
+async def test_miniapp_images_broken_value_falls_back_to_placeholders(session) -> None:
+    from app.services import miniapp_images as mi
+
+    row = await session.get(IntegrationSetting, mi.KEY)
+    if row is None:
+        session.add(IntegrationSetting(key=mi.KEY, value="{not json"))
+    else:
+        row.value = "{not json"
+    await session.flush()
+
+    assert await miniapp_api.get_images(session) == mi.MiniappImages()

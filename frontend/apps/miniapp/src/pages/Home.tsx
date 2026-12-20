@@ -1,11 +1,11 @@
 // Главная мини-приложения (ТЗ v5, стр. 1): два способа заказать чехол —
 // сначала готовые дизайны Кейстоп, затем печать по идее клиента.
-import type { CaseType } from '@ui/types'
+import type { CaseType, MiniappImages } from '@ui/types'
 import { mediaUrl } from '@ui/api'
 import { CaseMockup } from '@ui/CaseMockup'
 import { publicItems } from '@ui/catalogFilter'
 
-import { IdeaVisual } from './art'
+import { IdeaVisual, PhotoOr } from './art'
 
 const COLLAGE_SIZE = 3
 
@@ -32,10 +32,12 @@ export function collageItems(items: CaseType[]): CaseType[] {
 
 export function Home({
   items,
+  images,
   onOpenCatalog,
   onOpenCustomPrint,
 }: {
   items: CaseType[]
+  images: MiniappImages
   onOpenCatalog: () => void
   onOpenCustomPrint: () => void
 }) {
@@ -49,7 +51,11 @@ export function Home({
         <h2 id="offer-ready" className="offer__lead serif-it">
           Выберите авторский принт от дизайнеров Кейстоп.
         </h2>
-        <div className="offer__media offer__media--collage" aria-hidden="true">
+        <PhotoOr
+          src={images.home_catalog}
+          className="offer__media"
+          fallbackClassName="offer__media offer__media--collage"
+        >
           {collage.length > 0
             ? collage.map((i) => (
                 <div className="offer__case" key={i.id}>
@@ -65,7 +71,7 @@ export function Home({
                   <CaseMockup name={name} isCustom={false} photoUrl={null} />
                 </div>
               ))}
-        </div>
+        </PhotoOr>
         <button type="button" className="btn btn--soft offer__btn" onClick={onOpenCatalog}>
           Перейти в наш каталог
         </button>
@@ -75,9 +81,13 @@ export function Home({
         <h2 id="offer-custom" className="offer__lead serif-it">
           Пришлите фото, рисунок или опишите идею.
         </h2>
-        <div className="offer__media offer__media--idea" aria-hidden="true">
+        <PhotoOr
+          src={images.home_custom}
+          className="offer__media"
+          fallbackClassName="offer__media offer__media--idea"
+        >
           <IdeaVisual />
-        </div>
+        </PhotoOr>
         <button type="button" className="btn btn--soft offer__btn" onClick={onOpenCustomPrint}>
           Свой принт
         </button>

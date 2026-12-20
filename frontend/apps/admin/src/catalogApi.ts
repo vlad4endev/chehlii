@@ -96,6 +96,19 @@ export const updateCollection = (id: number, body: CollectionInput) =>
 export const deleteCollection = (id: number) => apiSend<void>('DELETE', `/admin/collections/${id}`)
 
 // ── Галерея «Что мы делаем» на странице «Свой принт» ──
+// Картинки блоков ТЗ v5 (главная и «Технологии печати»); null — заглушка мини-приложения.
+export interface MiniappImages {
+  home_catalog: string | null
+  home_custom: string | null
+  tech_classic: string | null
+  tech_mirror: string | null
+  tech_matte: string | null
+}
+
+export const fetchMiniappImages = () => apiGet<MiniappImages>('/admin/miniapp/images')
+export const saveMiniappImages = (images: MiniappImages) =>
+  apiSend<MiniappImages>('PUT', '/admin/miniapp/images', images)
+
 export interface PortfolioItem {
   image_url: string
   caption: string

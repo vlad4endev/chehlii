@@ -1,4 +1,4 @@
-"""Настройки мини-приложения (Админ): главная картинка + текст + GLB."""
+"""Настройки мини-приложения (Админ): лендинг, картинки блоков ТЗ v5, галерея работ."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from app.api.v1.admin.deps import AdminOnly
 from app.core.database import get_session
 from app.models.settings import IntegrationSetting
 from app.services import integrations
+from app.services import miniapp_images as mi
 from app.services import portfolio as pf
 
 router = APIRouter()
@@ -76,3 +77,18 @@ async def save_portfolio(
 ) -> list[pf.PortfolioItem]:
     """Сохраняет галерею целиком (порядок = порядок в мини-приложении)."""
     return await pf.save(session, body.items)
+
+
+@router.get("/images", response_model=mi.MiniappImages)
+async def read_images(
+    _: AdminOnly, session: Annotated[AsyncSession, Depends(get_session)]
+) -> mi.MiniappImages:
+    return await mi.load(session)
+
+
+@router.put("/images", response_model=mi.MiniappImages)
+async def save_images(
+    body: mi.MiniappImages, _: AdminOnly, session: Annotated[AsyncSession, Depends(get_session)]
+) -> mi.MiniappImages:
+    """Сохраняет все пять картинок разом; пустое значение возвращает заглушку."""
+    return await mi.save(session, body)

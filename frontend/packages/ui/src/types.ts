@@ -35,6 +35,23 @@ export interface CatalogFilters {
 }
 
 /** Выполненный заказ в галерее «Что мы делаем». */
+// Картинки блоков ТЗ v5, которые выбирает заказчик; null — встроенная заглушка.
+export interface MiniappImages {
+  home_catalog: string | null
+  home_custom: string | null
+  tech_classic: string | null
+  tech_mirror: string | null
+  tech_matte: string | null
+}
+
+export const NO_MINIAPP_IMAGES: MiniappImages = {
+  home_catalog: null,
+  home_custom: null,
+  tech_classic: null,
+  tech_mirror: null,
+  tech_matte: null,
+}
+
 export interface PortfolioItem {
   image_url: string
   caption: string

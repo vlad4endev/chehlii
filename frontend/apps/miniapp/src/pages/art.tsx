@@ -1,6 +1,39 @@
 // Векторные иллюстрации мини-приложения. По ТЗ v5 итоговые изображения ещё не выбраны,
-// поэтому рисуем их сами: чётко на любом экране, ничего не весят и легко заменяются фото.
-import { useId } from 'react'
+// поэтому рисуем их сами, пока заказчик не загрузит фото в админке (Настройки → мини-приложение).
+import { useId, useState, type ReactNode } from 'react'
+
+import { mediaUrl } from '@ui/api'
+
+/**
+ * Фото из админки, а пока его нет или оно не загрузилось — встроенная иллюстрация.
+ * Картинка декоративная: смысл блока передают текст и кнопка рядом.
+ */
+export function PhotoOr({
+  src,
+  className,
+  fallbackClassName = className,
+  children,
+}: {
+  src: string | null
+  className: string
+  fallbackClassName?: string
+  children: ReactNode
+}) {
+  const url = mediaUrl(src)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  if (!url || failedUrl === url) {
+    return (
+      <div className={fallbackClassName} aria-hidden="true">
+        {children}
+      </div>
+    )
+  }
+  return (
+    <div className={`${className} photo-or`} aria-hidden="true">
+      <img src={url} alt="" loading="lazy" decoding="async" onError={() => setFailedUrl(url)} />
+    </div>
+  )
+}
 
 /** Четырёхлучевая «искра» — фирменный мотив принтов на макетах. */
 function sparkle(cx: number, cy: number, r: number): string {
