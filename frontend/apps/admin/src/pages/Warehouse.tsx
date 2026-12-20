@@ -11,6 +11,7 @@ import {
   type StockComponent,
   type StockKind,
   createComponent,
+  deductAvailablePending,
   fetchComponents,
   fetchAvailability,
   fetchPendingDeductions,
@@ -62,6 +63,16 @@ export function Warehouse() {
       setError(null)
     }
     try {
+      // Заказ мог быть оплачен, когда остатка не было, а остаток уже появился.
+      // Списываем сами, чтобы очередь не ждала ручного нажатия.
+      const waitingBefore = await fetchPendingDeductions()
+      if (waitingBefore.some((row) => row.can_deduct)) {
+        try {
+          await deductAvailablePending()
+        } catch {
+          // Списание не прошло: очередь останется на экране с кнопками.
+        }
+      }
       const [comps, mdl, waiting, avail] = await Promise.all([
         fetchComponents(),
         fetchWarehouseModels(),

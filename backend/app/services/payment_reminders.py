@@ -156,7 +156,10 @@ async def run_once() -> dict[str, int]:
 
 
 async def reminder_loop() -> None:
-    """Фоновый цикл backend. Ошибка одного прохода не останавливает следующие."""
+    """Фоновый цикл backend. Ошибка одного прохода не останавливает следующие.
+
+    Кроме напоминаний об оплате списывает оплаченные заказы, которым раньше не хватало склада.
+    """
     interval = max(15, settings.scheduler_interval_seconds)
     while True:
         try:
@@ -171,4 +174,18 @@ async def reminder_loop() -> None:
             raise
         except Exception:
             log.exception("payment reminder tick failed")
+        try:
+            from app.services.stock_pending import settle_once
+
+            settled = await settle_once()
+            if settled["deducted"]:
+                log.info(
+                    "auto stock deduct: deducted=%s remaining=%s",
+                    settled["deducted"],
+                    settled["remaining"],
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("auto stock deduct tick failed")
         await asyncio.sleep(interval)

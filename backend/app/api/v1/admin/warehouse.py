@@ -28,6 +28,13 @@ from app.services import stock_pending as sp
 from app.services import warehouse as wh
 
 router = APIRouter()
+
+
+async def _settle_waiting(session: AsyncSession) -> None:
+    """После прихода списать оплаченные заказы, которым раньше не хватало остатка."""
+    await sp.deduct_available(session)
+
+
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
@@ -233,6 +240,7 @@ async def create_component(
         admin_user_id=admin.id,
         register_canon=body.register_canon,
     )
+    await _settle_waiting(session)
     await session.commit()
     await session.refresh(c)
     return ComponentOut(
@@ -259,6 +267,7 @@ async def adjust_component(
         comment=body.comment,
         admin_user_id=admin.id,
     )
+    await _settle_waiting(session)
     await session.commit()
     c = await session.get(StockComponent, component_id)
     if c is None:
@@ -284,6 +293,7 @@ async def post_supply(body: SupplyIn, admin: WarehouseStaff, session: Session) -
         comment=body.comment,
         admin_user_id=admin.id,
     )
+    await _settle_waiting(session)
     await session.commit()
     return await _movement_out(session, mov.id)
 
@@ -503,6 +513,7 @@ async def post_group(body: GroupIn, admin: AdminOnly, session: Session) -> dict:
         models=body.models,
         admin_user_id=admin.id,
     )
+    await _settle_waiting(session)
     await session.commit()
     return out
 
@@ -511,6 +522,7 @@ async def post_group(body: GroupIn, admin: AdminOnly, session: Session) -> dict:
 async def remove_group(name: str, admin: AdminOnly, session: Session) -> None:
     """Распустить группу: остаток целиком достаётся первой модели группы."""
     await sg.delete_group(session, name, admin_user_id=admin.id)
+    await _settle_waiting(session)
     await session.commit()
 
 
@@ -549,6 +561,7 @@ async def post_reverse_movement(
     mov = await wh.reverse_movement(
         session, movement_id, admin_user_id=admin.id, comment=body.comment
     )
+    await _settle_waiting(session)
     await session.commit()
     rows, _ = await wh.list_movements(session, limit=1, flt=wh.MovementFilter(), only_id=mov.id)
     return MovementOut(**rows[0])
@@ -565,5 +578,6 @@ async def post_inventory(body: InventoryIn, admin: AdminOnly, session: Session) 
         note=body.comment,
         admin_user_id=admin.id,
     )
+    await _settle_waiting(session)
     await session.commit()
     return out

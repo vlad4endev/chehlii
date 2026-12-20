@@ -296,6 +296,48 @@ async def test_api_designer_cannot_touch_pending_deductions(api) -> None:
 
 
 @needs_db
+async def test_api_supply_deducts_waiting_order_when_pair_arrives(api, world) -> None:
+    order = await world.make_order()
+
+    base = await api.post(
+        "/api/v1/admin/warehouse/supply",
+        json={"kind": "base", "model_name": "iPhone 15", "qty": 1},
+    )
+    assert base.status_code == 201, base.text
+    await world.session.refresh(order)
+    assert order.stock_deducted is False
+
+    plate = await api.post(
+        "/api/v1/admin/warehouse/supply",
+        json={"kind": "plate", "model_name": "iPhone 15", "plate_type": "black", "qty": 1},
+    )
+    assert plate.status_code == 201, plate.text
+    await world.session.refresh(order)
+    assert order.stock_deducted is True
+    assert (await api.get("/api/v1/admin/warehouse/pending-deductions")).json() == []
+
+
+@needs_db
+async def test_api_supply_deducts_oldest_waiting_order_first(api, world) -> None:
+    first = await world.make_order()
+    second = await world.make_order()
+
+    for body in (
+        {"kind": "base", "model_name": "iPhone 15", "qty": 1},
+        {"kind": "plate", "model_name": "iPhone 15", "plate_type": "black", "qty": 1},
+    ):
+        res = await api.post("/api/v1/admin/warehouse/supply", json=body)
+        assert res.status_code == 201, res.text
+
+    await world.session.refresh(first)
+    await world.session.refresh(second)
+    assert first.stock_deducted is True
+    assert second.stock_deducted is False
+    listed = (await api.get("/api/v1/admin/warehouse/pending-deductions")).json()
+    assert [row["order_id"] for row in listed] == [second.id]
+
+
+@needs_db
 async def test_orders_list_flags_orders_waiting_for_stock(api, world) -> None:
     waiting = await world.make_order()
     fine = await world.make_order(stock_deducted=True)
