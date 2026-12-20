@@ -21,6 +21,8 @@
 | GET | `/clients/by-channel/{channel}/{uid}` | Найти/распознать клиента | 3 |
 | GET | `/clients/{id}/orders?scope=delivery\|active` | Заказы клиента: `delivery` — для «Доставок»; `active` — все незавершённые (возврат к заказу после /start; черновики старше 7 дней не отдаются) | — |
 | POST | `/orders/{id}/resend-mockup` | Повторно поставить макет в outbox (только `mockup_sent` с файлом), статус не меняет | — |
+| POST | `/orders/{id}/confirm` | Клиент нажал «Подтвердить»: черновик → `case_confirmed`, заказ появляется в CRM. Идемпотентно; 409 для отменённого | — |
+| POST | `/orders/{id}/cancel-draft` | Клиент нажал «Назад» до подтверждения: черновик → `draft_cancelled` (`{cancelled: true}`); подтверждённый заказ не трогает (`false`) | — |
 | POST | `/clients` | Регистрация клиента (контакт) | 3 |
 | POST | `/promo/activate` | Активировать промокод | 3 |
 

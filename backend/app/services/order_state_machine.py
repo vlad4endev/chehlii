@@ -34,6 +34,7 @@ TRANSITIONS: dict[S, list[Transition]] = {
     ],
     S.MODEL_SELECTED: [
         Transition(S.CASE_CONFIRMED, Changer.SYSTEM, "Нажатие «Подтвердить»"),
+        Transition(S.DRAFT_CANCELLED, Changer.SYSTEM, "Клиент нажал «Назад» до подтверждения"),
     ],
     S.CASE_CONFIRMED: [
         # Стандарт: имя/буква → сразу предоплата. Кастом: материалы → предоплата.
@@ -100,6 +101,7 @@ TRANSITIONS: dict[S, list[Transition]] = {
     # Терминальные статусы
     S.REVIEW_RECEIVED: [],
     S.CANCELLED: [],
+    S.DRAFT_CANCELLED: [],
 }
 
 

@@ -22,7 +22,7 @@ from aiogram.types import (
     User,
 )
 
-from bots.core import consult, delivery, payments, resume, review
+from bots.core import consult, delivery, draft, payments, resume, review
 from bots.core.backend import OutOfStock, backend
 from bots.core.fetch_media import fetch_bytes
 from bots.core.help_ack import HELP_ACK_CODE, arm_help_ack, take_help_ack
@@ -363,7 +363,7 @@ async def _confirm_order(
             model=order["model_name"],
             price=_fmt_price(order["client_price"]),
         ),
-        reply_markup=confirm_kb(),
+        reply_markup=confirm_kb(order["id"]),
     )
     await backend.mark_journey(client_id, "msg_005аб")
     if paused:
@@ -497,19 +497,33 @@ def _order_prefix(order_id: int | str | None) -> str:
     return f"Заказ #{order_id}: "
 
 
-@router.callback_query(F.data == "order:confirm")
+def _state_order_id(data: dict) -> int | None:
+    try:
+        return int(data["order_id"]) if data.get("order_id") else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def _button_order_id(cb: CallbackQuery, data: dict, client_id: int) -> int | None | bool:
+    """Номер заказа из кнопки, иначе из диалога. False — чужой или завершённый заказ."""
+    from_button = draft.order_id_in(cb.data)
+    current = _state_order_id(data)
+    if from_button is None or from_button == current:
+        return current
+    if not await draft.owned(client_id, from_button):
+        return False
+    return from_button
+
+
+@router.callback_query(F.data.func(draft.is_confirm))
 async def on_confirm(cb: CallbackQuery, state: FSMContext) -> None:
     data = await state.get_data()
-    order_id = data.get("order_id")
-    is_custom = bool(data.get("is_custom", False))
-    if order_id:
-        try:
-            order = await backend.get_order(int(order_id))
-            if order is not None:
-                is_custom = bool(order.get("is_custom", is_custom))
-                await state.update_data(is_custom=is_custom, order_id=int(order_id))
-        except Exception:  # noqa: BLE001
-            logging.warning("tg: не удалось перечитать заказ #%s", order_id, exc_info=True)
+    u = cb.from_user
+    client = await backend.upsert_client(CHANNEL, str(u.id), nickname=(u.username or u.full_name))
+    order_id = await _button_order_id(cb, data, client["id"])
+    if order_id is False:
+        await cb.answer("Этот заказ уже не в работе", show_alert=True)
+        return
     if not order_id:
         await state.clear()
         await _replace_or_send(
@@ -517,8 +531,24 @@ async def on_confirm(cb: CallbackQuery, state: FSMContext) -> None:
         )
         await cb.answer("Сессия истекла", show_alert=True)
         return
-    u = cb.from_user
-    client = await backend.upsert_client(CHANNEL, str(u.id), nickname=(u.username or u.full_name))
+    # Черновик → заказ: только теперь он появляется в CRM.
+    res = await draft.confirm(int(order_id))
+    if res.cancelled_text:
+        if _state_order_id(data) == int(order_id):
+            await state.clear()
+        await _replace_or_send(cb.message, res.cancelled_text)
+        await cb.answer()
+        return
+    is_custom = bool(data.get("is_custom", False))
+    order = res.order
+    if order is None:
+        try:
+            order = await backend.get_order(int(order_id))
+        except Exception:  # noqa: BLE001
+            logging.warning("tg: не удалось перечитать заказ #%s", order_id, exc_info=True)
+    if order is not None:
+        is_custom = bool(order.get("is_custom", is_custom))
+    await state.update_data(is_custom=is_custom, order_id=int(order_id))
     if is_custom:
         await state.set_state(OrderFlow.waiting_materials)
         await state.update_data(materials_text="", materials_files=[])
@@ -539,10 +569,26 @@ async def on_confirm(cb: CallbackQuery, state: FSMContext) -> None:
     await cb.answer()
 
 
-@router.callback_query(F.data == "order:cancel")
+@router.callback_query(F.data.func(draft.is_cancel))
 async def on_cancel(cb: CallbackQuery, state: FSMContext) -> None:
-    await state.clear()
-    await _replace_or_send(cb.message, "Заказ отменён. Вы в главном меню.")
+    """«Назад» до подтверждения: черновик отменяется в базе и в CRM не попадёт."""
+    data = await state.get_data()
+    u = cb.from_user
+    client = await backend.upsert_client(CHANNEL, str(u.id), nickname=(u.username or u.full_name))
+    order_id = await _button_order_id(cb, data, client["id"])
+    if order_id is False:
+        await cb.answer("Этот заказ уже не в работе", show_alert=True)
+        return
+    if not order_id:
+        await state.clear()
+        await _replace_or_send(cb.message, "Вы в главном меню.")
+        await cb.answer()
+        return
+    reset, text = await draft.cancel_text(int(order_id))
+    if reset and _state_order_id(data) == int(order_id):
+        await state.clear()
+    # Без reply-клавиатуры: правим это же сообщение и убираем под ним кнопки.
+    await _replace_or_send(cb.message, text)
     await cb.answer()
 
 

@@ -27,6 +27,22 @@ def raise_if_out_of_stock(response: httpx.Response) -> None:
         raise OutOfStock(str(detail.get("message") or "Этого товара сейчас нет в наличии."))
 
 
+class OrderCancelled(Exception):
+    """Заказ уже отменён — подтвердить нельзя. message — текст для клиента."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+def _detail(response: httpx.Response) -> str:
+    try:
+        detail = response.json().get("detail")
+    except ValueError:
+        return ""
+    return detail.strip() if isinstance(detail, str) else ""
+
+
 class Backend:
     def __init__(self) -> None:
         headers = (
@@ -135,6 +151,20 @@ class Backend:
         r = await self._client.get(f"/clients/{client_id}/orders", params={"scope": scope})
         r.raise_for_status()
         return r.json()
+
+    async def confirm_order(self, order_id: int) -> dict:
+        """Клиент нажал «Подтвердить»: черновик → заказ в CRM. OrderCancelled — уже отменён."""
+        r = await self._client.post(f"/orders/{order_id}/confirm")
+        if r.status_code == 409:
+            raise OrderCancelled(_detail(r) or "Заказ отменён — выберите чехол заново.")
+        r.raise_for_status()
+        return r.json()
+
+    async def cancel_draft(self, order_id: int) -> bool:
+        """«Назад» до подтверждения. False — заказ уже подтверждён, отменяет менеджер."""
+        r = await self._client.post(f"/orders/{order_id}/cancel-draft")
+        r.raise_for_status()
+        return bool(r.json().get("cancelled"))
 
     async def resend_mockup(self, order_id: int) -> bool:
         """Поставить макет в outbox ещё раз. False — макета нет или он уже не ждёт ответа."""

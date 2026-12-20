@@ -29,6 +29,7 @@ from app.models.client import Client
 from app.models.order import Order, OrderStatusHistory
 from app.models.payment import Payment
 from app.services import integrations, robokassa, stock, warehouse, yandex_pay
+from app.services.order_drafts import is_draft
 from app.services.order_state_machine import can_transition
 from app.services.order_status_notify import continue_after_paid, payment_amount
 
@@ -218,6 +219,20 @@ async def create_link(body: LinkIn, session: Session) -> LinkOut:
     # Товара нет — оплату не выставляем. Доставка не в счёт (товар уже оплачен и отложен).
     if body.kind in (PaymentKind.PREPAYMENT, PaymentKind.POSTPAYMENT):
         await _ensure_in_stock(session, order, body.kind)
+    # Клиент дошёл до оплаты — значит, подтвердил заказ. Страховка на случай, если бот
+    # не вызвал /orders/{id}/confirm (старая версия бота): иначе оплаченный заказ так и
+    # остался бы черновиком, невидимым в CRM.
+    if is_draft(order.status):
+        order.status = OrderStatus.CASE_CONFIRMED
+        session.add(
+            OrderStatusHistory(
+                order_id=order.id,
+                status=OrderStatus.CASE_CONFIRMED,
+                changed_by="system",
+                trigger="Клиент перешёл к оплате",
+                created_at=datetime.now(UTC),
+            )
+        )
     percent = float(await integrations.get(session, "payment.prepay_percent", "50") or 50)
     # Стандарт: одна оплата 100% (без предоплаты). Кастом — процент из настроек.
     if order.branch != CaseBranch.CUSTOM and body.kind == PaymentKind.PREPAYMENT:

@@ -151,6 +151,7 @@ _FINISHED_STATUSES = (
     OrderStatus.REVIEW_OFFERED,
     OrderStatus.REVIEW_RECEIVED,
     OrderStatus.CANCELLED,
+    OrderStatus.DRAFT_CANCELLED,
 )
 # Черновик до оплаты: клиент мог передумать. Авто-отмена 72 ч касается только
 # выставленной оплаты, поэтому старые черновики отсекаем сами, чтобы /start не

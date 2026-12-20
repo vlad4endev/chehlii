@@ -14,7 +14,7 @@ from maxapi.types import (
 )
 from maxapi.utils.inline_keyboard import InlineKeyboardBuilder
 
-from bots.core import delivery, resume
+from bots.core import delivery, draft, resume
 from bots.core.payments import PayButton
 
 # Подписи кнопок меню.
@@ -109,11 +109,11 @@ def main_menu_kb(bot_username: str | None, bot_id: int | None):
     return b.as_markup()
 
 
-def confirm_kb():
+def confirm_kb(order_id: int | None = None):
     b = InlineKeyboardBuilder()
     b.row(
-        CallbackButton(text="✅ Подтвердить", payload=CB_CONFIRM),
-        CallbackButton(text="↩️ Назад", payload=CB_CANCEL),
+        CallbackButton(text="✅ Подтвердить", payload=draft.confirm_data(order_id)),
+        CallbackButton(text="↩️ Назад", payload=draft.cancel_data(order_id)),
     )
     return b.as_markup()
 
