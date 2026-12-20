@@ -168,8 +168,17 @@ export function formatPrice(value: number): string {
   return new Intl.NumberFormat('ru-RU').format(value) + ' ₽'
 }
 
-// Витринная минимальная цена: везде показываем «от 1 000 ₽».
-export const MIN_PRICE_LABEL = 'от ' + formatPrice(1000)
+/** Цена из каталога, та же, что бот пишет в подтверждении заказа. */
+export function catalogPriceLabel(price: number): string {
+  return formatPrice(price)
+}
+
+/** Нижняя цена витрины: минимум по карточкам каталога, а не фиксированные 1 000 ₽. */
+export function catalogFromPriceLabel(prices: number[]): string | null {
+  const known = prices.filter((price) => Number.isFinite(price) && price > 0)
+  if (!known.length) return null
+  return 'от ' + formatPrice(Math.min(...known))
+}
 
 // Русская плюрализация: plural(3, ['тип','типа','типов']) → 'типа'.
 export function plural(n: number, forms: [string, string, string]): string {

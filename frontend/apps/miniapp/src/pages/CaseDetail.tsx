@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { CaseType } from '@ui/types'
-import { MIN_PRICE_LABEL, OrderUnavailableError, createOrder, mediaUrl, upsertClient } from '@ui/api'
+import { OrderUnavailableError, catalogPriceLabel, createOrder, mediaUrl, upsertClient } from '@ui/api'
 import { CaseMockup } from '@ui/CaseMockup'
 import { HeartIcon } from '@ui/CatalogView'
 
@@ -240,7 +240,7 @@ export function CaseDetail({
         </div>
 
         <h1 className="detail__name">{item.name}</h1>
-        <div className="price detail__price">{MIN_PRICE_LABEL}</div>
+        <div className="price detail__price">{catalogPriceLabel(item.client_price)}</div>
 
         <div className="detail__models" ref={modelsRef}>
           <div className="meta detail__label">Модель iPhone</div>

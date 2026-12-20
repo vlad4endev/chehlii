@@ -101,6 +101,14 @@ async def test_ensure_fresh_outage_keeps_last_text(monkeypatch) -> None:
     assert t.get(CODE) == "Текст из CRM"
 
 
+def test_broken_placeholder_is_not_shown_to_client() -> None:
+    t = Texts()
+    t._messages[CODE] = "Заказ {type} на {model}, цена {price}₽. Промо {promo}."
+    assert t.get(CODE, type="Классика", model="iPhone 15", price="1 300") == (
+        "Заказ Классика на iPhone 15, цена 1 300₽. Промо."
+    )
+
+
 async def test_message_removed_in_crm_falls_back_to_default(monkeypatch) -> None:
     fake = FakeBackend("Текст из CRM")
     monkeypatch.setattr(texts_mod, "backend", fake)
