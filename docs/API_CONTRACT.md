@@ -28,6 +28,11 @@
 | POST | `/webhooks/payment/{gateway}` | Платёжный шлюз (идемпотентно) | 4 |
 | POST | `/webhooks/delivery/{service}` | Служба доставки (статусы, трек) | 6 |
 
+## Внешний бот уведомлений (Bearer `NOTIFY_API_TOKEN`)
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/notify/unread?after_id=` | Непрочитанные сообщения клиентов для своего TG-бота. Подробно — [notify-api.md](notify-api.md) |
+
 ## AdminUI (JWT, роли admin/designer)
 | Метод | Путь | Роль | Спринт |
 |---|---|---|---|

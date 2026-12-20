@@ -17,6 +17,7 @@ from app.api.v1.consult import router as consult_router
 from app.api.v1.delivery import router as delivery_router
 from app.api.v1.internal import require_internal
 from app.api.v1.miniapp import router as miniapp_router
+from app.api.v1.notify import router as notify_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.outbox import router as outbox_router
 from app.api.v1.payments import router as payments_router
@@ -57,4 +58,6 @@ api_router.include_router(delivery_router, prefix="/delivery", tags=["delivery"]
 # Фид без токена: его забирает Яндекс Товары по ссылке из админки.
 api_router.include_router(ycp_feed_router, prefix="/ycp", tags=["ycp"])
 api_router.include_router(ycp_router, prefix="/ycp", tags=["ycp"])
+# Внешний бот уведомлений: свой Bearer-токен (см. notify.py), только чтение.
+api_router.include_router(notify_router, prefix="/notify", tags=["notify"])
 api_router.include_router(admin_router, prefix="/admin")

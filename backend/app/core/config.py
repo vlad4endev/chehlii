@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # outbox, ссылки оплаты) шлют только боты по внутренней сети. Пусто — проверка
     # отключена (локальная разработка); на проде обязательно задать.
     internal_api_token: str | None = None
+    # Токен для внешнего бота уведомлений (GET /api/v1/notify/unread, Bearer).
+    # Отдельный от internal_api_token: даёт только чтение счётчика и превью
+    # непрочитанных. Пусто — эндпоинт выключен (503), в отличие от internal.
+    notify_api_token: str | None = None
 
     # Безопасность AdminUI
     jwt_secret: str = "change_me"
