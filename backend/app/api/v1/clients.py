@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import secrets
-from datetime import UTC, datetime
-from typing import Annotated
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
@@ -144,11 +144,33 @@ _DELIVERY_STATUSES = (
 )
 
 
+# Заказ ещё идёт: клиенту есть что продолжить (оплатить, согласовать, получить).
+# Получен/отзыв/отмена — завершены, их в «Мои заказы» и на /start не предлагаем.
+_FINISHED_STATUSES = (
+    OrderStatus.DELIVERED,
+    OrderStatus.REVIEW_OFFERED,
+    OrderStatus.REVIEW_RECEIVED,
+    OrderStatus.CANCELLED,
+    OrderStatus.DRAFT_CANCELLED,
+)
+# Черновик до оплаты: клиент мог передумать. Авто-отмена 72 ч касается только
+# выставленной оплаты, поэтому старые черновики отсекаем сами, чтобы /start не
+# напоминал о заказе месячной давности.
+_DRAFT_STATUSES = (
+    OrderStatus.CASE_TYPE_SELECTED,
+    OrderStatus.MODEL_SELECTED,
+    OrderStatus.CASE_CONFIRMED,
+)
+DRAFT_TTL = timedelta(days=7)
+
+
 class ClientOrderOut(BaseModel):
     id: int
     status: OrderStatus
     case_name: str
     model_name: str | None
+    is_custom: bool = False
+    has_mockup: bool = False
     delivery_service: str | None
     delivery_address: str | None
     delivery_cost: float | None
@@ -159,23 +181,26 @@ class ClientOrderOut(BaseModel):
 async def client_orders(
     client_id: int,
     session: Annotated[AsyncSession, Depends(get_session)],
+    scope: Annotated[Literal["delivery", "active"], Query()] = "delivery",
 ) -> list[ClientOrderOut]:
-    """Заказы клиента, по которым можно оформить или отследить доставку."""
+    """Заказы клиента.
+
+    scope=delivery — по которым можно оформить или отследить доставку (раздел «Доставки»);
+    scope=active — все незавершённые: чтобы вернуть клиента на его шаг после /start.
+    """
     c = await session.get(Client, client_id)
     if c is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "client not found")
-    rows = (
-        await session.scalars(
-            select(Order)
-            .where(
-                Order.client_id == client_id,
-                Order.deleted_at.is_(None),
-                Order.status.in_(_DELIVERY_STATUSES),
-            )
-            .order_by(Order.id.desc())
-            .limit(20)
+    query = select(Order).where(Order.client_id == client_id, Order.deleted_at.is_(None))
+    if scope == "active":
+        fresh_after = datetime.now(UTC) - DRAFT_TTL
+        query = query.where(
+            Order.status.not_in(_FINISHED_STATUSES),
+            or_(Order.status.not_in(_DRAFT_STATUSES), Order.updated_at >= fresh_after),
         )
-    ).all()
+    else:
+        query = query.where(Order.status.in_(_DELIVERY_STATUSES))
+    rows = (await session.scalars(query.order_by(Order.id.desc()).limit(20))).all()
     out: list[ClientOrderOut] = []
     for order in rows:
         ct = await session.get(CaseType, order.case_type_id) if order.case_type_id else None
@@ -186,6 +211,8 @@ async def client_orders(
                 status=order.status,
                 case_name=ct.name if ct else "",
                 model_name=order.model_name,
+                is_custom=bool(ct.is_custom) if ct else False,
+                has_mockup=bool(order.mockup_url),
                 delivery_service=order.delivery_service,
                 delivery_address=dest.get("label") or None,
                 delivery_cost=(

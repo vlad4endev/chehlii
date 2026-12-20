@@ -9,8 +9,8 @@
 | GET | `/catalog` | Список типов чехлов (без cost/margin) | 0 ✅ |
 | GET | `/catalog/{id}` | Карточка типа + доступность по моделям | 2 |
 | GET | `/reviews` | Опубликованные отзывы | 2 |
-| GET | `/favorites?client=…` | Избранное клиента | 2 |
-| POST | `/favorites` | Добавить/удалить из избранного | 2 |
+| GET | `/favorites?channel=&channel_user_id=` | Избранное клиента канала | 2 |
+| POST | `/favorites` | Добавить/убрать чехол из избранного | 2 |
 
 ## Бот (внутренний, аутентификация по сервис-токену)
 | Метод | Путь | Назначение | Спринт |
@@ -19,6 +19,10 @@
 | PATCH | `/orders/{id}` | Обновить (модель, материалы, адрес, доставка) | 3–6 |
 | POST | `/orders/{id}/payment-link` | Выставить ссылку (kind=pre/post/delivery) | 4 |
 | GET | `/clients/by-channel/{channel}/{uid}` | Найти/распознать клиента | 3 |
+| GET | `/clients/{id}/orders?scope=delivery\|active` | Заказы клиента: `delivery` — для «Доставок»; `active` — все незавершённые (возврат к заказу после /start; черновики старше 7 дней не отдаются) | — |
+| POST | `/orders/{id}/resend-mockup` | Повторно поставить макет в outbox (только `mockup_sent` с файлом), статус не меняет | — |
+| POST | `/orders/{id}/confirm` | Клиент нажал «Подтвердить»: черновик → `case_confirmed`, заказ появляется в CRM. Идемпотентно; 409 для отменённого | — |
+| POST | `/orders/{id}/cancel-draft` | Клиент нажал «Назад» до подтверждения: черновик → `draft_cancelled` (`{cancelled: true}`); подтверждённый заказ не трогает (`false`) | — |
 | POST | `/clients` | Регистрация клиента (контакт) | 3 |
 | POST | `/promo/activate` | Активировать промокод | 3 |
 
@@ -27,6 +31,11 @@
 |---|---|---|---|
 | POST | `/webhooks/payment/{gateway}` | Платёжный шлюз (идемпотентно) | 4 |
 | POST | `/webhooks/delivery/{service}` | Служба доставки (статусы, трек) | 6 |
+
+## Внешний бот уведомлений (Bearer `NOTIFY_API_TOKEN`)
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/notify/unread?after_id=` | Непрочитанные сообщения клиентов для своего TG-бота. Подробно — [notify-api.md](notify-api.md) |
 
 ## AdminUI (JWT, роли admin/designer)
 | Метод | Путь | Роль | Спринт |

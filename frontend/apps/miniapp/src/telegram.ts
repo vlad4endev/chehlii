@@ -115,13 +115,10 @@ export function backButton(): TgBackButton | undefined {
 
 // Deep link в бот со стартовым payload (для лендинга/браузера, где нет sendData).
 // Модель кодируем индексом (start-param допускает только [A-Za-z0-9_-]).
-// TODO: подставить реальный username бота из конфигурации.
-const BOT_USERNAME = 'chehltest_bot'
-
 export function botStartLink(
   caseId: number,
   caseType: 'standard' | 'custom',
   modelIndex: number,
 ): string {
-  return `https://t.me/${BOT_USERNAME}?start=case_${caseId}_${caseType}_m${modelIndex}`
+  return `https://t.me/${TG_BOT_USERNAME}?start=case_${caseId}_${caseType}_m${modelIndex}`
 }

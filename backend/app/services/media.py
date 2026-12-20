@@ -64,8 +64,56 @@ class SavedFile:
     path: Path
 
 
-def media_kind(content_type: str | None, filename: str | None) -> tuple[str, str] | None:
-    """Вернуть (расширение, тип). тип = image|video|audio|file|model."""
+# ISO-BMFF (ftyp) бренды: HEIC/HEIF — фото, M4A — звук, «qt» — MOV, прочие — MP4.
+_HEIF_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1"}
+
+
+def sniff(data: bytes | None) -> tuple[str, str] | None:
+    """(расширение, тип) по сигнатуре содержимого.
+
+    Мессенджеры (MAX) отдают фото без имени и с application/octet-stream —
+    без этого файл сохранялся как «file_1.bin» и в админке не открывался.
+    """
+    if not data:
+        return None
+    head = data[:16]
+    if head.startswith(b"\xff\xd8\xff"):
+        return "jpg", "image"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png", "image"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif", "image"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp", "image"
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return "wav", "audio"
+    if head.startswith(b"%PDF"):
+        return "pdf", "file"
+    if head.startswith(b"OggS"):
+        return "ogg", "audio"
+    if head.startswith(b"\x1a\x45\xdf\xa3"):
+        return "webm", "video"
+    if head[4:8] == b"ftyp":
+        brand = head[8:12]
+        if brand in _HEIF_BRANDS:
+            return "heic", "image"
+        if brand == b"M4A ":
+            return "m4a", "audio"
+        if brand == b"qt  ":
+            return "mov", "video"
+        return "mp4", "video"
+    if head.startswith(b"ID3") or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
+        return "mp3", "audio"
+    return None
+
+
+def media_kind(
+    content_type: str | None, filename: str | None, data: bytes | None = None
+) -> tuple[str, str] | None:
+    """Вернуть (расширение, тип). тип = image|video|audio|file|model.
+
+    data — содержимое: если заголовок и имя ничего не сказали, смотрим сигнатуру.
+    """
     ct = (content_type or "").lower()
     name = (filename or "").lower()
     if name.endswith(".glb"):
@@ -92,10 +140,15 @@ def media_kind(content_type: str | None, filename: str | None) -> tuple[str, str
             return img[tail], "image"
         if tail in vid:
             return vid[tail], "video"
+    sniffed = sniff(data)
+    if sniffed and sniffed[1] in ("image", "video"):
+        return sniffed
     return None
 
 
-def consult_kind(content_type: str | None, filename: str | None) -> tuple[str, str]:
+def consult_kind(
+    content_type: str | None, filename: str | None, data: bytes | None = None
+) -> tuple[str, str]:
     """(расширение, тип) для консультации. тип = image|video|audio|file."""
     known = media_kind(content_type, filename)
     if known:
@@ -105,6 +158,10 @@ def consult_kind(content_type: str | None, filename: str | None) -> tuple[str, s
         return AUDIO_EXT[ct], "audio"
     if ct in DOC_EXT:
         return DOC_EXT[ct], "file"
+    has_ext = bool(filename and "." in filename)
+    sniffed = None if has_ext else sniff(data)
+    if sniffed:
+        return sniffed
     if filename and "." in filename:
         tail = filename.rsplit(".", 1)[1].lower()
         audio = {"ogg": "ogg", "oga": "ogg", "mp3": "mp3", "m4a": "m4a", "aac": "aac", "wav": "wav"}
@@ -118,7 +175,11 @@ def consult_kind(content_type: str | None, filename: str | None) -> tuple[str, s
 
 
 def ext_for(
-    content_type: str | None, filename: str | None, *, allow_docs: bool = False
+    content_type: str | None,
+    filename: str | None,
+    *,
+    allow_docs: bool = False,
+    data: bytes | None = None,
 ) -> str | None:
     ct = (content_type or "").lower()
     if ct in IMAGE_EXT:
@@ -133,7 +194,18 @@ def ext_for(
             known = known | {"pdf"}
         if tail in known:
             return "jpg" if tail == "jpeg" else tail
+    sniffed = sniff(data)
+    if sniffed and (sniffed[1] == "image" or (allow_docs and sniffed[0] == "pdf")):
+        return sniffed[0]
     return None
+
+
+def named(filename: str | None, ext: str, fallback: str) -> str:
+    """Имя файла с расширением: «file_1» → «file_1.jpg», пусто → «<fallback>.<ext>»."""
+    name = (filename or "").strip()
+    if not name:
+        return f"{fallback}.{ext}"
+    return name if "." in name else f"{name}.{ext}"
 
 
 def sha256_hex(content: bytes) -> str:

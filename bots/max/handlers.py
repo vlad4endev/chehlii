@@ -28,7 +28,7 @@ from maxapi.types import (
 )
 from maxapi.types.input_media import InputMediaBuffer
 
-from bots.core import consult, delivery, payments, review
+from bots.core import consult, delivery, draft, payments, resume, review
 from bots.core.backend import backend
 from bots.core.config import settings
 from bots.core.fetch_media import fetch_bytes
@@ -38,9 +38,7 @@ from bots.core.promo import MAX_PROMO_ATTEMPTS, looks_like_promo_code
 from bots.core.texts import texts
 from bots.max.chat_map import remember_async
 from bots.max.keyboards import (
-    CB_CANCEL,
     CB_CATALOG,
-    CB_CONFIRM,
     CB_DELIVERIES,
     CB_DISCOUNT,
     CB_HELP,
@@ -72,6 +70,7 @@ from bots.max.keyboards import (
     pay_kb,
     phone_confirm_kb,
     pick_order_kb,
+    resume_kb,
 )
 from bots.max.states import OrderFlow
 
@@ -398,7 +397,7 @@ async def _show_order_confirm(bot, chat_id: int, order_id: int, client_id: int, 
                 price=_fmt_price(order["client_price"]),
             )
         ),
-        attachments=[confirm_kb()],
+        attachments=[confirm_kb(order["id"])],
     )
     await backend.mark_journey(client_id, "msg_005аб")
     if paused:
@@ -459,6 +458,28 @@ async def _enter(bot, chat_id: int, user_id: int, nickname: str | None, payload:
     )
     await _send_start_media(bot, chat_id, code, greeting)
     await backend.mark_journey(client["id"], code)
+    await _offer_resume(bot, chat_id, client)
+
+
+async def _active_orders(client_id: int) -> list[dict] | None:
+    """Незавершённые заказы клиента. None — backend недоступен (не путать с «нет заказов»)."""
+    try:
+        return await backend.client_orders(client_id, scope="active")
+    except Exception:  # noqa: BLE001
+        logging.warning("max: не удалось получить заказы клиента %s", client_id, exc_info=True)
+        return None
+
+
+async def _offer_resume(bot, chat_id: int, client: dict) -> None:
+    """После приветствия: есть заказ в работе — предложить вернуться к нему кнопкой.
+
+    Шаг сценария /start стирает, а заказ в базе остаётся: клиент, удаливший чат,
+    иначе не найдёт дорогу к оплате, макету или доставке."""
+    orders = await _active_orders(client["id"])
+    if orders:
+        await bot.send_message(
+            chat_id=chat_id, text=resume.start_text(orders), attachments=[resume_kb(orders)]
+        )
 
 
 async def _send_start_media(bot, chat_id: int, code: str, greeting: str) -> None:
@@ -625,29 +646,61 @@ async def on_phone_retry(event: MessageCallback, context: BaseContext) -> None:
 
 
 # ── Подтверждение заказа ───────────────────────────────
-@router.message_callback(F.callback.payload == CB_CONFIRM)
+def _state_order_id(data: dict) -> int | None:
+    try:
+        return int(data["order_id"]) if data.get("order_id") else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def _button_order_id(
+    event: MessageCallback, data: dict, client_id: int
+) -> int | None | bool:
+    """Номер заказа из кнопки, иначе из диалога. False — чужой или завершённый заказ."""
+    from_button = draft.order_id_in(event.callback.payload)
+    current = _state_order_id(data)
+    if from_button is None or from_button == current:
+        return current
+    if not await draft.owned(client_id, from_button):
+        return False
+    return from_button
+
+
+@router.message_callback(F.callback.payload.func(draft.is_confirm))
 async def on_confirm(event: MessageCallback, context: BaseContext) -> None:
     data = await context.get_data()
-    order_id = data.get("order_id")
-    # is_custom берём из заказа, а не только из FSM: после рестарта
-    # контекст мог быть пуст → иначе кастом уходит без материалов.
-    is_custom = bool(data.get("is_custom", False))
-    if order_id:
-        try:
-            order = await backend.get_order(int(order_id))
-            if order is not None:
-                is_custom = bool(order.get("is_custom", is_custom))
-                await context.update_data(is_custom=is_custom, order_id=int(order_id))
-        except Exception:  # noqa: BLE001
-            logging.warning("max: не удалось перечитать заказ #%s", order_id, exc_info=True)
+    u = event.callback.user
+    client = await backend.upsert_client(CHANNEL, str(u.user_id), nickname=u.username)
+    order_id = await _button_order_id(event, data, client["id"])
+    if order_id is False:
+        await event.answer(notification="Этот заказ уже не в работе")
+        return
     if not order_id:
         await event.answer(notification="Сессия истекла")
         await context.clear()
         await _replace_menu(event, "Выберите чехол в каталоге ещё раз.")
         return
+    # Черновик → заказ: только теперь он появляется в CRM.
+    res = await draft.confirm(int(order_id))
+    if res.cancelled_text:
+        await event.answer()
+        if _state_order_id(data) == int(order_id):
+            await context.clear()
+        await _replace_menu(event, res.cancelled_text)
+        return
+    # is_custom берём из заказа, а не только из FSM: после рестарта
+    # контекст мог быть пуст → иначе кастом уходит без материалов.
+    is_custom = bool(data.get("is_custom", False))
+    order = res.order
+    if order is None:
+        try:
+            order = await backend.get_order(int(order_id))
+        except Exception:  # noqa: BLE001
+            logging.warning("max: не удалось перечитать заказ #%s", order_id, exc_info=True)
+    if order is not None:
+        is_custom = bool(order.get("is_custom", is_custom))
+    await context.update_data(is_custom=is_custom, order_id=int(order_id))
     await event.answer(notification="Принято ✅")
-    u = event.callback.user
-    client = await backend.upsert_client(CHANNEL, str(u.user_id), nickname=u.username)
     if is_custom:
         await context.set_state(OrderFlow.waiting_materials)
         await context.update_data(materials_text="", materials_files=[])
@@ -668,11 +721,26 @@ async def on_confirm(event: MessageCallback, context: BaseContext) -> None:
     await backend.mark_journey(client["id"], code)
 
 
-@router.message_callback(F.callback.payload == CB_CANCEL)
+@router.message_callback(F.callback.payload.func(draft.is_cancel))
 async def on_cancel(event: MessageCallback, context: BaseContext) -> None:
-    await context.clear()
-    await event.answer(notification="Заказ отменён")
-    await _replace_menu(event, "Вы в главном меню.")
+    """«Назад» до подтверждения: черновик отменяется в базе и в CRM не попадёт."""
+    data = await context.get_data()
+    u = event.callback.user
+    client = await backend.upsert_client(CHANNEL, str(u.user_id), nickname=u.username)
+    order_id = await _button_order_id(event, data, client["id"])
+    if order_id is False:
+        await event.answer(notification="Этот заказ уже не в работе")
+        return
+    if not order_id:
+        await context.clear()
+        await event.answer()
+        await _replace_menu(event, "Вы в главном меню.")
+        return
+    reset, text = await draft.cancel_text(int(order_id))
+    if reset and _state_order_id(data) == int(order_id):
+        await context.clear()
+    await event.answer(notification="Заказ отменён" if reset else None)
+    await _replace_menu(event, text)
 
 
 # ── Пункты меню ────────────────────────────────────────
@@ -767,24 +835,82 @@ async def on_promo_code(event: MessageCreated, context: BaseContext) -> None:
 
 
 @router.message_callback(F.callback.payload == CB_PAYMENTS)
-async def on_payments(event: MessageCallback, context: BaseContext) -> None:
+async def on_orders(event: MessageCallback, context: BaseContext) -> None:
+    """«Мои заказы»: заказы в работе со статусом и кнопкой «Продолжить» у каждого."""
     await event.answer()
     client = await backend.upsert_client(CHANNEL, str(event.callback.user.user_id))
-    try:
-        orders = await backend.client_orders(client["id"])
-    except Exception:  # noqa: BLE001
-        orders = []
-    if not orders:
-        await _replace_section(event, "Пока нет заказов.")
-        return
-    lines = ["Ваши заказы и оплаты:\n"]
-    for o in orders[:20]:
-        price = o.get("final_price") or o.get("client_price") or "—"
-        pay = o.get("payment_status") or "—"
-        lines.append(
-            f"#{o['id']} · {o.get('status_label') or o.get('status')} · {price} · оплата: {pay}"
+    orders = await _active_orders(client["id"])
+    if orders is None:
+        await _replace_section(
+            event,
+            "Не получилось загрузить заказы — попробуйте через минуту "
+            "или нажмите «Позвать человека».",
         )
-    await _replace_section(event, "\n".join(lines))
+        return
+    if not orders:
+        await _replace_section(event, resume.list_text(orders))
+        return
+    await _replace(event, resume.list_text(orders), [resume_kb(orders)])
+
+
+@router.message_callback(F.callback.payload.startswith(resume.CB_PREFIX))
+async def on_resume(event: MessageCallback, context: BaseContext) -> None:
+    """«▶️ Продолжить заказ #N»: вернуть клиента на шаг заказа по его статусу."""
+    order_id = resume.order_id_of(event.callback.payload)
+    if order_id is None:
+        await event.answer()
+        return
+    u = event.callback.user
+    client = await backend.upsert_client(CHANNEL, str(u.user_id), nickname=u.username)
+    orders = await _active_orders(client["id"])
+    if orders is None:
+        await event.answer(notification="Не получилось загрузить заказ, попробуйте ещё раз")
+        return
+    order = resume.find(orders, order_id)
+    if order is None:
+        # Чужой id или заказ уже завершён/отменён — по id ничего не открываем.
+        await event.answer(notification="Этот заказ уже не в работе")
+        return
+    await event.answer()
+    await _resume_order(event, context, client, order)
+
+
+async def _resume_order(
+    event: MessageCallback, context: BaseContext, client: dict, order: dict
+) -> None:
+    bot = event.bot
+    chat_id = event.message.recipient.chat_id
+    p = resume.plan(order)
+    oid = int(order["id"])
+    if p.step == resume.Step.CONFIRM:
+        if not client.get("phone"):
+            await _ask_contact_for_order(bot, chat_id, oid, client["id"], context)
+            return
+        await _show_order_confirm(bot, chat_id, oid, client["id"], context)
+        return
+    if p.step == resume.Step.PAY:
+        b = await payments.block(oid, p.pay_kind or "prepayment")
+        await _replace(event, f"{p.text}\n\n{b.text}", _pay_atts(b))
+        return
+    if p.step == resume.Step.MOCKUP:
+        try:
+            queued = await backend.resend_mockup(oid)
+        except Exception:  # noqa: BLE001
+            logging.warning("max: не удалось переотправить макет #%s", oid, exc_info=True)
+            queued = False
+        if not queued:
+            await _replace_menu(
+                event,
+                f"Заказ #{oid}: не получилось прислать макет автоматически. "
+                "Нажмите «Позвать человека» — менеджер пришлёт его сюда.",
+            )
+            return
+        await _replace(event, p.text)
+        return
+    if p.step == resume.Step.DELIVERY:
+        await _replace(event, p.text, [delivery_start_kb(oid)])
+        return
+    await _replace_section(event, p.text)
 
 
 @router.message_callback(F.callback.payload == CB_DELIVERIES)
@@ -1344,7 +1470,13 @@ async def _consult_files_max(event: MessageCreated) -> list[tuple[str, bytes]]:
             try:
                 r = await http.get(url)
                 r.raise_for_status()
-                name = getattr(payload, "file_name", None) or f"file_{i + 1}"
+                # Имя есть только у вложений-файлов (att.filename); у фото его нет —
+                # тип по содержимому определит бэкенд.
+                name = (
+                    getattr(att, "filename", None)
+                    or getattr(payload, "file_name", None)
+                    or f"file_{i + 1}"
+                )
                 files.append((name, r.content))
             except Exception as e:  # noqa: BLE001
                 logging.warning("consult max download failed: %s", e)

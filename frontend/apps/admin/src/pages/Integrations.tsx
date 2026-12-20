@@ -143,7 +143,7 @@ const META: Record<string, ServiceMeta> = {
   },
 }
 
-const GROUP_CHECK: Record<string, () => Promise<ConnectionStatus>> = {
+const GROUP_CHECK: Partial<Record<string, () => Promise<ConnectionStatus>>> = {
   yandex_disk: checkYandexDisk,
   yandex_pay: checkYandexPay,
   yandex_delivery: checkYandexDelivery,

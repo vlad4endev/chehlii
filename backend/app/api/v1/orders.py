@@ -11,14 +11,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
 from app.enums import CaseBranch, OrderStatus
 from app.models.catalog import CaseType
 from app.models.client import Client
+from app.models.messaging import BotMessage, OutboundMessage
 from app.models.order import Order, OrderStatusHistory
 from app.services import media, media_assets, pricing, warehouse, yandex_disk
+from app.services.order_drafts import is_draft
+from app.services.payment_reminders import arm_payment_timer
 
 router = APIRouter()
 
@@ -125,14 +129,15 @@ async def create_order(
         case_type_id=ct.id,
         branch=payload.branch,
         model_name=payload.model_name,
-        status=OrderStatus.CASE_CONFIRMED,
+        # Черновик: в CRM заказ попадёт только после «Подтвердить» в боте (order_drafts).
+        status=OrderStatus.MODEL_SELECTED,
         cost=ct.cost,
         margin=ct.margin,
         total_discount=client.total_discount,
     )
     session.add(order)
     await session.flush()
-    await _record_status(session, order, OrderStatus.CASE_CONFIRMED, "Выбор из мини-приложения")
+    await _record_status(session, order, OrderStatus.MODEL_SELECTED, "Выбор из мини-приложения")
     await session.commit()
     await session.refresh(order)
     return await _to_out(session, order)
@@ -156,7 +161,7 @@ async def add_client_file(
     content = await file.read()
     filename = (file.filename or "file").replace("/", "_")
 
-    ext = media.ext_for(file.content_type, filename, allow_docs=True)
+    ext = media.ext_for(file.content_type, filename, allow_docs=True, data=content)
     if ext is None:
         raise HTTPException(
             status_code=415, detail="Поддерживаются фото (JPG/PNG/WEBP/HEIC) и PDF."
@@ -213,6 +218,99 @@ async def mockup_response(
     return await _to_out(session, order)
 
 
+@router.post("/{order_id}/confirm", response_model=OrderOut)
+async def confirm_order(
+    order_id: int,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> OrderOut:
+    """Клиент нажал «Подтвердить»: черновик становится заказом и появляется в CRM.
+
+    Идемпотентно: повторное нажатие или уже продвинутый заказ статус не меняют.
+    Отменённый черновик подтвердить нельзя — клиент выбирает чехол заново.
+    """
+    order = await session.get(Order, order_id)
+    if order is None or order.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Заказ не найден")
+    if order.status in (OrderStatus.CANCELLED, OrderStatus.DRAFT_CANCELLED):
+        raise HTTPException(
+            status_code=409, detail="Заказ отменён — выберите чехол в каталоге заново."
+        )
+    if is_draft(order.status):
+        await _record_status(
+            session, order, OrderStatus.CASE_CONFIRMED, "Клиент нажал «Подтвердить»"
+        )
+        await session.commit()
+        await session.refresh(order)
+    return await _to_out(session, order)
+
+
+class DraftCancelOut(BaseModel):
+    cancelled: bool
+
+
+@router.post("/{order_id}/cancel-draft", response_model=DraftCancelOut)
+async def cancel_draft(
+    order_id: int,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> DraftCancelOut:
+    """Клиент нажал «Назад» до подтверждения: черновик отменяется и в CRM не попадёт.
+
+    Подтверждённый заказ этим путём не отменить — его ведёт менеджер.
+    """
+    order = await session.get(Order, order_id)
+    if order is None or order.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Заказ не найден")
+    if not is_draft(order.status):
+        return DraftCancelOut(cancelled=False)
+    await _record_status(session, order, OrderStatus.DRAFT_CANCELLED, "Клиент нажал «Назад»")
+    await session.commit()
+    return DraftCancelOut(cancelled=True)
+
+
+# Макет ждёт ответа клиента — только в этих статусах есть смысл прислать его снова.
+_MOCKUP_AWAITS_ANSWER = (OrderStatus.MOCKUP_SENT,)
+_MOCKUP_RESEND_TEXT = "Ваш макет ✨\nПодтвердите его — или отправьте на доработку."
+
+
+class MockupResendOut(BaseModel):
+    queued: bool
+
+
+@router.post("/{order_id}/resend-mockup", response_model=MockupResendOut)
+async def resend_mockup(
+    order_id: int,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> MockupResendOut:
+    """Повторно отправить клиенту макет с кнопками «Подтвердить / Переделать».
+
+    Нужен, когда клиент удалил чат и потерял сообщение с макетом. Кладём в outbox то же
+    сообщение kind=mockup, что и при загрузке макета: TG и MAX доставляют его одинаково.
+    Статус не меняем.
+    """
+    order = await session.get(Order, order_id)
+    if order is None or order.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Заказ не найден")
+    if order.status not in _MOCKUP_AWAITS_ANSWER or not order.mockup_url:
+        return MockupResendOut(queued=False)
+    client = await session.get(Client, order.client_id)
+    if client is None:
+        return MockupResendOut(queued=False)
+    msg = await session.scalar(select(BotMessage).where(BotMessage.code == "msg_009аб"))
+    session.add(
+        OutboundMessage(
+            client_id=client.id,
+            channel=client.channel,
+            channel_user_id=client.channel_user_id,
+            order_id=order.id,
+            kind="mockup",
+            text=(msg.text if msg else _MOCKUP_RESEND_TEXT),
+            attachment_url=order.mockup_url,
+        )
+    )
+    await session.commit()
+    return MockupResendOut(queued=True)
+
+
 @router.patch("/{order_id}", response_model=OrderOut)
 async def update_order(
     order_id: int,
@@ -237,10 +335,10 @@ async def update_order(
         await _record_status(
             session, order, OrderStatus.PREPAYMENT_ISSUED, "Бот выставил ссылку предоплаты"
         )
-        order.payment_link_issued_at = datetime.now(UTC)
+        arm_payment_timer(order)
 
     if payload.custom_text is not None:
-        order.payment_link_issued_at = datetime.now(UTC)
+        arm_payment_timer(order)
 
     await session.commit()
     await session.refresh(order)

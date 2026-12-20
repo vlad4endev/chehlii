@@ -50,6 +50,9 @@ class OrderStatus(StrEnum):
     POSTPAYMENT_ISSUED = "postpayment_issued"  # Постоплата выставлена
     POSTPAYMENT_PAID = "postpayment_paid"  # Постоплата прошла
     CANCELLED = "cancelled"  # Отменён
+    # Клиент нажал «Назад» до подтверждения. Не «Отменён»: это не заказ магазина,
+    # в CRM он не показывается (services/order_drafts.py).
+    DRAFT_CANCELLED = "draft_cancelled"  # Черновик отменён клиентом
     DELIVERY_SERVICE_SELECTION = "delivery_service_selection"  # Выбор службы доставки
     DELIVERY_ADDRESS_SELECTION = "delivery_address_selection"  # Выбор адреса
     DELIVERY_PAYMENT = "delivery_payment"  # Оплата доставки

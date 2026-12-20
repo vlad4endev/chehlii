@@ -15,8 +15,10 @@ from app.api.v1.catalog import router as catalog_router
 from app.api.v1.clients import router as clients_router
 from app.api.v1.consult import router as consult_router
 from app.api.v1.delivery import router as delivery_router
+from app.api.v1.favorites import router as favorites_router
 from app.api.v1.internal import require_internal
 from app.api.v1.miniapp import router as miniapp_router
+from app.api.v1.notify import router as notify_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.outbox import router as outbox_router
 from app.api.v1.payments import router as payments_router
@@ -33,6 +35,7 @@ api_router = APIRouter()
 # Публичные (браузер-мини-приложение / лендинг читают): каталог, hero, отзывы.
 api_router.include_router(catalog_router, prefix="/catalog", tags=["catalog"])
 api_router.include_router(reviews_router, prefix="/reviews", tags=["reviews"])
+api_router.include_router(favorites_router, prefix="/favorites", tags=["favorites"])
 api_router.include_router(miniapp_router, prefix="/miniapp", tags=["miniapp"])
 api_router.include_router(brand_router, prefix="/brand", tags=["brand"])
 # Внутренние (только боты). payments/delivery смешанные — защита на уровне эндпоинтов.
@@ -57,4 +60,6 @@ api_router.include_router(delivery_router, prefix="/delivery", tags=["delivery"]
 # Фид без токена: его забирает Яндекс Товары по ссылке из админки.
 api_router.include_router(ycp_feed_router, prefix="/ycp", tags=["ycp"])
 api_router.include_router(ycp_router, prefix="/ycp", tags=["ycp"])
+# Внешний бот уведомлений: свой Bearer-токен (см. notify.py), только чтение.
+api_router.include_router(notify_router, prefix="/notify", tags=["notify"])
 api_router.include_router(admin_router, prefix="/admin")
