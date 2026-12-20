@@ -2,17 +2,21 @@
 // и с чего начать заказ. Кнопка «Заказать» — единственный вход в карточку «Кастомный чехол».
 import { useEffect, useRef, useState } from 'react'
 
-import type { PortfolioItem } from '@ui/types'
+import type { MiniappImages, PortfolioItem } from '@ui/types'
 import { fetchPortfolio, mediaUrl } from '@ui/api'
 import { galleryView, stepIndex } from '@ui/gallery'
 
 import { useNativeBack } from '../nativeBack'
-import { TechArt, type TechVariant } from './art'
+import { PhotoOr, TechArt, type TechVariant } from './art'
 
-const TECHNOLOGIES: { variant: TechVariant; caption: string }[] = [
-  { variant: 'classic', caption: 'Печать с классическим полноформатным заполнением' },
-  { variant: 'mirror', caption: 'Печать на светлой или тёмной зеркальной основе' },
-  { variant: 'matte', caption: 'Возможность печати с матовым напылением любого типа с отблеском' },
+const TECHNOLOGIES: { variant: TechVariant; image: keyof MiniappImages; caption: string }[] = [
+  { variant: 'classic', image: 'tech_classic', caption: 'Печать с классическим полноформатным заполнением' },
+  { variant: 'mirror', image: 'tech_mirror', caption: 'Печать на светлой или тёмной зеркальной основе' },
+  {
+    variant: 'matte',
+    image: 'tech_matte',
+    caption: 'Возможность печати с матовым напылением любого типа с отблеском',
+  },
 ]
 
 const IDEAS: { title: string; text: string }[] = [
@@ -46,12 +50,14 @@ export function CustomPrint({
   ordering,
   orderError,
   covered,
+  images,
 }: {
   onBack: () => void
   onOrder: () => void
   ordering: boolean
   orderError: string | null
   covered: boolean // поверх открыта карточка товара
+  images: MiniappImages
 }) {
   const [viewer, setViewer] = useState<number | null>(null)
   useNativeBack(() => (viewer !== null ? setViewer(null) : onBack()), !covered)
@@ -62,7 +68,9 @@ export function CustomPrint({
       <div className="tech">
         {TECHNOLOGIES.map((t, i) => (
           <figure className={`tech__item tech__item--${i % 2 ? 'right' : 'left'}`} key={t.variant}>
-            <TechArt variant={t.variant} />
+            <PhotoOr src={images[t.image]} className="tech__photo">
+              <TechArt variant={t.variant} />
+            </PhotoOr>
             <figcaption className="tech__caption">{t.caption}</figcaption>
           </figure>
         ))}

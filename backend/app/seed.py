@@ -37,7 +37,7 @@ CASE_TYPES = [
         "margin": 800,
     },
     {
-        "name": "Арт-кастом",
+        "name": "Кастомный чехол",
         "is_custom": True,
         "description": "Индивидуальный дизайн по вашим фото и пожеланиям.",
         "photo_url": "https://example.com/cases/art.jpg",
@@ -161,6 +161,11 @@ async def seed_catalog(session) -> None:
     for ct in CASE_TYPES:
         existing = await session.scalar(select(CaseType).where(CaseType.name == ct["name"]))
         if existing:
+            continue
+        # Кастомный товар один на каталог: если админ его переименовал, второй не создаём.
+        if ct["is_custom"] and await session.scalar(
+            select(CaseType.id).where(CaseType.is_custom.is_(True)).limit(1)
+        ):
             continue
         case_type = CaseType(**ct)
         case_type.models = [CaseTypeModel(model_name=m, is_available=True) for m in models]

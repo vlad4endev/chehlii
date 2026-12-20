@@ -1537,6 +1537,8 @@ th:not(.cell-qty) .sorthead__arrow { position: static; }
 .portfolio__row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .portfolio__fields { display: grid; gap: 8px; min-width: 0; }
 .portfolio__actions { display: flex; flex-direction: column; gap: 6px; }
+.imgslot { grid-template-columns: auto 1fr; align-items: center; }
+.imgslot__title { font-weight: 600; }
 .collrow { display: grid; grid-template-columns: auto 1fr 90px auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .collrow:first-child { border-top: none; }
 @media (max-width: 560px) {

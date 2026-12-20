@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { ApiError, apiGet, apiSend, apiUpload, mediaUrl } from '../api'
-import { type PortfolioItem, fetchPortfolio, savePortfolio } from '../catalogApi'
+import {
+  type MiniappImages,
+  type PortfolioItem,
+  fetchMiniappImages,
+  fetchPortfolio,
+  saveMiniappImages,
+  savePortfolio,
+} from '../catalogApi'
 import { BotTexts } from './BotTexts'
 import { PhotoUpload } from './PhotoUpload'
 import { LogoPanel } from './LogoSettings'
@@ -46,6 +53,7 @@ export function Settings() {
       {tab === 'miniapp' && (
         <>
           <MiniappPanel />
+          <ImagesPanel />
           <PortfolioPanel />
         </>
       )}
@@ -320,6 +328,92 @@ function MiniappPanel() {
 
 // Галерея «Что мы делаем» на странице «Свой принт». В мини-приложение уходят только работы
 // с отметкой о разрешении клиента; порядок здесь = порядок там (первые 4 видны сразу).
+const IMAGE_SLOTS: { key: keyof MiniappImages; title: string; hint: string }[] = [
+  { key: 'home_catalog', title: 'Главная · Готовый дизайн', hint: 'Чехлы из нескольких коллекций, принты хорошо различимы' },
+  { key: 'home_custom', title: 'Главная · Свой принт', hint: 'Например, рисунок клиента рядом с чехлом с этим принтом' },
+  { key: 'tech_classic', title: 'Технологии · Классическая печать', hint: 'Крупный фрагмент чехла, печать на всю поверхность' },
+  { key: 'tech_mirror', title: 'Технологии · Зеркальная основа', hint: 'Светлая или тёмная зеркальная основа' },
+  { key: 'tech_matte', title: 'Технологии · Матовое напыление', hint: 'Матовое напыление с отблеском' },
+]
+
+// Фото блоков из ТЗ v5. Пока слот пуст, мини-приложение рисует свою иллюстрацию.
+function ImagesPanel() {
+  const [images, setImages] = useState<MiniappImages | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetchMiniappImages()
+      .then(setImages)
+      .catch((e) => setError(e instanceof ApiError ? e.message : 'Не удалось загрузить картинки'))
+  }, [])
+
+  async function save() {
+    if (!images) return
+    setSaving(true)
+    setError(null)
+    try {
+      setImages(await saveMiniappImages(images))
+      setSaved(true)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Не удалось сохранить')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <div className="card__head">
+        <span className="card__title">Картинки блоков</span>
+        <span className="card__hint">Главная и «Технологии печати»</span>
+      </div>
+      <div className="field__hint" style={{ marginBottom: 12 }}>
+        Пока картинка не загружена, в мини-приложении показывается встроенная иллюстрация. Фото
+        обрезается по рамке блока — главное держите по центру.
+      </div>
+
+      {images === null && !error && <div className="empty">Загрузка…</div>}
+      {images && (
+        <ul className="portfolio">
+          {IMAGE_SLOTS.map((slot) => (
+            <li className="portfolio__row imgslot" key={slot.key}>
+              <PhotoUpload
+                url={images[slot.key]}
+                onChange={(url) => {
+                  setImages({ ...images, [slot.key]: url })
+                  setSaved(false)
+                }}
+                size="cover"
+              />
+              <div className="portfolio__fields">
+                <span className="imgslot__title">{slot.title}</span>
+                <span className="field__hint">{slot.hint}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {error && (
+        <div className="login__error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {images && (
+        <div className="intcard__foot">
+          {saved && <span className="badge badge--green">Сохранено</span>}
+          <button className="btn btn--primary btn--sm" onClick={save} disabled={saving}>
+            {saving ? 'Сохраняем…' : 'Сохранить'}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function PortfolioPanel() {
   const [items, setItems] = useState<PortfolioItem[]>([])
   const [loading, setLoading] = useState(true)

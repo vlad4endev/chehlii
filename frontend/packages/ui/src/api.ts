@@ -1,6 +1,6 @@
 // API-клиент каталога. База берётся из VITE_API_BASE (по умолчанию — относительный
 // путь, который в dev проксируется Vite на живой backend, в prod — тот же origin/NPM).
-import type { CaseType, CatalogFilters, PortfolioItem } from './types'
+import type { CaseType, CatalogFilters, MiniappImages, PortfolioItem } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '') + '/api/v1'
 
@@ -34,6 +34,13 @@ export async function fetchCustomCase(): Promise<CaseType> {
 }
 
 // Галерея выполненных заказов (только с разрешением клиента на публикацию).
+// Картинки не критичны: при любой ошибке мини-приложение остаётся на заглушках.
+export async function fetchMiniappImages(): Promise<MiniappImages> {
+  const res = await fetch(`${BASE}/miniapp/images`)
+  if (!res.ok) throw new Error(`Картинки недоступны (${res.status})`)
+  return res.json()
+}
+
 export async function fetchPortfolio(): Promise<PortfolioItem[]> {
   const res = await fetch(`${BASE}/miniapp/portfolio`)
   if (!res.ok) throw new Error(`Галерея недоступна (${res.status})`)
