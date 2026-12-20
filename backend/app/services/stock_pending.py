@@ -1,8 +1,9 @@
 """Оплаченные заказы, по которым склад ещё не списан (не хватило остатка в момент оплаты).
 
 Заказ оплачен, а балванки или пластины на складе не было: списание честно пропускается,
-но заказ остаётся «должен складу». Здесь — как такие заказы найти и списать вручную
-после прихода, без дублей (повторное списание защищено Order.stock_deducted).
+но заказ остаётся «должен складу». Здесь — как такие заказы найти и списать, когда
+остаток появился: сразу после прихода и фоновым проходом, без дублей
+(повторное списание защищено Order.stock_deducted).
 Коммит — на вызывающей стороне.
 """
 
@@ -137,3 +138,13 @@ async def deduct_available(session: AsyncSession) -> dict[str, int]:
         if await wh.deduct_for_order(session, order):
             done += 1
     return {"deducted": done, "remaining": await pending_count(session)}
+
+
+async def settle_once() -> dict[str, int]:
+    """Фоновый проход: списать ожидающие заказы, если остаток уже появился."""
+    from app.core.database import SessionLocal
+
+    async with SessionLocal() as session:
+        out = await deduct_available(session)
+        await session.commit()
+        return out

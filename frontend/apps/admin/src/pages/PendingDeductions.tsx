@@ -21,7 +21,7 @@ const daysAgo = (iso: string): string => {
   return `${days} дн. назад`
 }
 
-/** Оплаченные заказы, по которым склад не списан: оприходовали — спишите одним нажатием. */
+/** Оплаченные заказы, по которым склад не списан. После прихода списание проходит само. */
 export function PendingDeductions({ items, onChanged }: Props) {
   const [busy, setBusy] = useState<number | 'all' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -55,7 +55,7 @@ export function PendingDeductions({ items, onChanged }: Props) {
             Оплачено, но не списано со склада · {items.length}
           </h2>
           <p className="field__hint" style={{ margin: '2px 0 0' }}>
-            Когда заказ оплатили, нужной балванки или пластины не было. Оприходуйте их и спишите.
+            Когда заказ оплатили, нужной балванки или пластины не было. Оприходуйте их — склад спишется сам.
             {ready > 0 && ` Сейчас можно списать: ${ready}.`}
           </p>
         </div>
