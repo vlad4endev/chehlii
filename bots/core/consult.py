@@ -40,7 +40,10 @@ async def ingest(
             continue
         try:
             res = await backend.consult_upload(name, content)
-            media.append({"url": res["url"], "type": res.get("type") or "file", "name": name})
+            # Бэкенд определяет тип по содержимому и дописывает расширение («file_1» → «file_1.jpg»).
+            media.append(
+                {"url": res["url"], "type": res.get("type") or "file", "name": res.get("name") or name}
+            )
         except Exception as e:  # noqa: BLE001
             logging.warning("consult upload failed (%s): %s", name, e)
     body = (text or "").strip() or None
