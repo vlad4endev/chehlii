@@ -27,7 +27,7 @@
 - Материалы: `materials_text`, `materials_files` (JSON: ссылки Я.Диск /client/), `custom_text` (имя/буква), `mockup_url` (/design/)
 - Финансы (скрыто от Дизайнера): `cost`, `margin`, `total_discount`, `delivery_cost`, `final_price`
 - Доставка: `delivery_service`, `delivery_address`, `tracking_code`, `payment_status`
-- `payment_link_issued_at` — точка отсчёта напоминаний и авто-отмены (72 ч)
+- `payment_link_issued_at` — точка отсчёта напоминаний (не чаще раза в сутки, не больше двух) и авто-отмены (72 ч)
 - `ai_analysis` (JSON) — **задел под этап 3**, в этапе 1 не используется
 
 ### order_status_history — история статусов

@@ -243,10 +243,12 @@ async def create_link(body: LinkIn, session: Session) -> LinkOut:
         raise HTTPException(400, "Сумма оплаты равна нулю")
     # Ссылка постоплаты после макета / стандарта — статус «выставлена», иначе
     # админка и вебхук видят ещё «согласование макета», хотя клиент уже платит.
+    new_postpayment = False
     if body.kind == PaymentKind.POSTPAYMENT and can_transition(
         order.status, OrderStatus.POSTPAYMENT_ISSUED
     ):
         order.status = OrderStatus.POSTPAYMENT_ISSUED
+        new_postpayment = True
         session.add(
             OrderStatusHistory(
                 order_id=order.id,
@@ -289,7 +291,7 @@ async def create_link(body: LinkIn, session: Session) -> LinkOut:
         await session.rollback()
         raise HTTPException(400, " ".join(errors) or "Платёжные шлюзы не настроены")
     if body.kind in (PaymentKind.PREPAYMENT, PaymentKind.POSTPAYMENT):
-        arm_payment_timer(order)
+        arm_payment_timer(order, restart=new_postpayment)
     await session.commit()
     first = options[0]
     return LinkOut(

@@ -335,10 +335,10 @@ async def update_order(
         await _record_status(
             session, order, OrderStatus.PREPAYMENT_ISSUED, "Бот выставил ссылку предоплаты"
         )
-        arm_payment_timer(order)
+        arm_payment_timer(order, restart=True)
 
     if payload.custom_text is not None:
-        arm_payment_timer(order)
+        arm_payment_timer(order, restart=True)
 
     await session.commit()
     await session.refresh(order)
