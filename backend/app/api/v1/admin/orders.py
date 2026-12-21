@@ -604,7 +604,7 @@ async def _record(
     prev = order.status
     order.status = new
     if prev != new and new in (OrderStatus.PREPAYMENT_ISSUED, OrderStatus.POSTPAYMENT_ISSUED):
-        arm_payment_timer(order)
+        arm_payment_timer(order, restart=True)
     if prev != new:
         await stock.maybe_deduct_for_order(session, order, new)
     if new == OrderStatus.CANCELLED and prev != new:

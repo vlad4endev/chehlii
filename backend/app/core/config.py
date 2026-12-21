@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     payment_gateway_max: str | None = None
 
     # Отмена и напоминания
-    payment_reminders_minutes: str = "5,45,180,1440"
+    payment_reminders_minutes: str = "1440,2880"
     order_autocancel_hours: int = 72
     scheduler_enabled: bool = True
     scheduler_interval_seconds: int = 60

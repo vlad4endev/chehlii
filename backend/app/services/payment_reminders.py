@@ -1,9 +1,10 @@
 """Напоминания об оплате и авто-отмена неоплаченного заказа.
 
-После выставления ссылки клиент получает msg_remind_1…4 (по умолчанию через
-5 мин, 45 мин, 3 ч и 24 ч). Если оплаты нет 72 ч — заказ переходит в cancelled
-и клиенту уходит msg_cancel. Повторный проход не дублирует уже отправленное:
-у заказа хранится payment_reminder_stage.
+После выставления ссылки клиент получает не больше двух напоминаний, не чаще
+одного раза в сутки (по умолчанию через 24 ч и 48 ч). Если оплаты нет 72 ч —
+заказ переходит в cancelled и клиенту уходит msg_cancel. Повторный проход не
+дублирует уже отправленное: у заказа хранится payment_reminder_stage.
+Повторный запрос ссылки оплаты отсчёт не сбрасывает.
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ log = logging.getLogger(__name__)
 
 AWAITING_PAYMENT = (OrderStatus.PREPAYMENT_ISSUED, OrderStatus.POSTPAYMENT_ISSUED)
 REMINDER_CODES = ("msg_remind_1", "msg_remind_2", "msg_remind_3", "msg_remind_4")
+DAY_MINUTES = 24 * 60
+MAX_REMINDERS = 2
 _FALLBACK = {
     "msg_remind_1": "Напоминаем: заказ ждёт оплаты.",
     "msg_remind_2": "Напоминаем об оплате заказа.",
@@ -37,8 +40,34 @@ _FALLBACK = {
 }
 
 
-def arm_payment_timer(order: Order, now: datetime | None = None) -> None:
-    """Запомнить момент ссылки и начать отсчёт напоминаний заново."""
+def reminder_schedule(raw: list[int]) -> list[int]:
+    """Не больше двух напоминаний и не чаще одного раза в сутки.
+
+    Короткие сроки из старой настройки (5 мин, 45 мин, 3 ч) отбрасываются:
+    иначе клиент получает одно и то же сообщение несколько раз за день.
+    """
+    picked: list[int] = []
+    for minutes in sorted({m for m in raw if m >= DAY_MINUTES}):
+        if picked and minutes - picked[-1] < DAY_MINUTES:
+            continue
+        picked.append(minutes)
+        if len(picked) == MAX_REMINDERS:
+            return picked
+    if not picked:
+        return [DAY_MINUTES, DAY_MINUTES * 2]
+    if len(picked) == 1:
+        return [picked[0], picked[0] + DAY_MINUTES]
+    return picked
+
+
+def arm_payment_timer(order: Order, now: datetime | None = None, *, restart: bool = False) -> None:
+    """Запомнить момент ссылки и начать отсчёт напоминаний.
+
+    Повторный запрос той же ссылки отсчёт не сбрасывает. restart=True — новая
+    выдача оплаты: другой этап или ручная смена статуса.
+    """
+    if not restart and order.payment_link_issued_at is not None:
+        return
     order.payment_link_issued_at = now or datetime.now(UTC)
     order.payment_reminder_stage = 0
 
@@ -93,7 +122,7 @@ async def _text(session: AsyncSession, code: str) -> str:
 async def process_due(session: AsyncSession, now: datetime | None = None) -> dict[str, int]:
     """Один проход: напоминания и авто-отмена. Коммит — на вызывающем."""
     now = now or datetime.now(UTC)
-    offsets = settings.reminder_offsets_minutes
+    offsets = reminder_schedule(settings.reminder_offsets_minutes)
     cancel_after = timedelta(hours=settings.order_autocancel_hours)
     reminded = 0
     cancelled = 0

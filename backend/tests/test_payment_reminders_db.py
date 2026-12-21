@@ -58,9 +58,21 @@ async def _order(
     return order
 
 
-async def test_first_reminder_is_queued(session: AsyncSession):
+async def test_reminder_is_not_sent_in_the_first_day(session: AsyncSession):
     now = datetime.now(UTC)
     order = await _order(session, issued_at=now - timedelta(minutes=6))
+    result = await process_due(session, now)
+    assert result == {"reminded": 0, "cancelled": 0}
+    assert order.payment_reminder_stage == 0
+    queued = await session.scalar(
+        select(OutboundMessage).where(OutboundMessage.order_id == order.id)
+    )
+    assert queued is None
+
+
+async def test_first_reminder_is_queued_after_one_day(session: AsyncSession):
+    now = datetime.now(UTC)
+    order = await _order(session, issued_at=now - timedelta(hours=24, minutes=1))
     result = await process_due(session, now)
     assert result == {"reminded": 1, "cancelled": 0}
     assert order.payment_reminder_stage == 1
@@ -72,7 +84,7 @@ async def test_first_reminder_is_queued(session: AsyncSession):
 
 async def test_second_tick_does_not_repeat_reminder(session: AsyncSession):
     now = datetime.now(UTC)
-    await _order(session, issued_at=now - timedelta(minutes=6))
+    await _order(session, issued_at=now - timedelta(hours=24, minutes=1))
     await process_due(session, now)
     again = await process_due(session, now)
     assert again["reminded"] == 0
